@@ -17,54 +17,79 @@ import {
   LayoutTemplate,
   Loader2,
   CheckCircle2,
-  XCircle
+  XCircle,
+  EyeOff,
+  Eye
 } from 'lucide-react';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
 
-const STARTER_CODE = {
-  java: `import java.util.*;\n\npublic class Solution {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Write your solution here\n    }\n}`,
-  python: `import sys\n\ndef solve():\n    data = sys.stdin.read().strip()\n    # Write your solution here\n\nif __name__ == "__main__":\n    solve()\n`
+const FALLBACK_TEMPLATES = {
+  java: `import java.util.*;\n\npublic class Solution {\n    // Write your solution method here\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Read input and call solution method\n    }\n}`,
+  python: `import sys\n\n# Write your solution function here\n\ndef main():\n    data = sys.stdin.read().splitlines()\n    # Parse input and call solution function\n\nif __name__ == "__main__":\n    main()`,
+  cpp: `#include <bits/stdc++.h>\nusing namespace std;\n\n// Write your solution function here\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    // Read input and call solution function\n    return 0;\n}`,
+  javascript: `const fs = require('fs');\n\n// Write your solution function here\n\nfunction main() {\n    const input = fs.readFileSync(0, 'utf8').trim();\n    // Parse input and call solution function\n}\n\nmain();`
+};
+
+// Strips out the main method/block so users can focus on the solution logic,
+// while preserving the full code when toggled back on.
+const stripMainBlock = (source, lang) => {
+  if (!source) return '';
+  if (lang === 'java') {
+    return source
+      .replace(/public\s+static\s+void\s+main\s*\([\s\S]*?\n\s*\}/m, '// [main method hidden — click "Show Main" to view]')
+      .trim();
+  }
+  if (lang === 'python') {
+    return source
+      .replace(/def\s+main\s*\([\s\S]*?(?=\nif\s+__name__\s*==|$)/m, '# [main() hidden — click "Show Main" to view]\n')
+      .replace(/if\s+__name__\s*==\s*['"]__main__['"]\s*:[\s\S]*$/m, '')
+      .trim();
+  }
+  if (lang === 'cpp') {
+    return source
+      .replace(/int\s+main\s*\([\s\S]*$/m, '// [main() hidden — click "Show Main" to view]')
+      .trim();
+  }
+  if (lang === 'javascript') {
+    return source
+      .replace(/function\s+main\s*\([\s\S]*$/m, '// [main() hidden — click "Show Main" to view]')
+      .trim();
+  }
+  return source;
 };
 
 const ProblemWorkspace = () => {
   const { id } = useParams();
 
-  // Problem Data State
   const [problem, setProblem] = useState(null);
   const [isLoadingProblem, setIsLoadingProblem] = useState(true);
   const [problemError, setProblemError] = useState('');
 
-  // UI State
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [bottomPanelOpen, setBottomPanelOpen] = useState(true);
   const [activeIoTab, setActiveIoTab] = useState('input');
 
-  // Responsive State for Panel Direction
   const [isMobile, setIsMobile] = useState(false);
 
-  // Editor State
   const [language, setLanguage] = useState('java');
-  const [code, setCode] = useState(STARTER_CODE.java);
+  const [fullCodeByLang, setFullCodeByLang] = useState({ ...FALLBACK_TEMPLATES });
+  const [hideMain, setHideMain] = useState(false);
 
-  // Execution & Submission State
   const [isRunning, setIsRunning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [runResult, setRunResult] = useState(null);
   const [submitResult, setSubmitResult] = useState(null);
 
-  // Timer State
   const [time, setTime] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
 
-  // Visible / Custom Test Cases State (only sample test cases come from server)
   const [testCases, setTestCases] = useState([
     { id: 1, name: 'Case 1', input: '', expectedOutput: '' }
   ]);
   const [activeCaseId, setActiveCaseId] = useState(1);
   const activeTestCase = testCases.find(tc => tc.id === activeCaseId) || testCases[0];
 
-  // Instant Theme Detection
   const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
 
   useEffect(() => {
@@ -83,7 +108,6 @@ const ProblemWorkspace = () => {
     };
   }, []);
 
-  // Fetch problem & only visible sample test cases from server by ID
   useEffect(() => {
     const fetchProblem = async () => {
       if (!id) return;
@@ -106,6 +130,14 @@ const ProblemWorkspace = () => {
 
         const data = await response.json();
         setProblem(data);
+
+        // Populate admin-authored templates per language (never reference solution)
+        setFullCodeByLang({
+          java: data.javaTemplate || FALLBACK_TEMPLATES.java,
+          python: data.pythonTemplate || FALLBACK_TEMPLATES.python,
+          cpp: data.cppTemplate || FALLBACK_TEMPLATES.cpp,
+          javascript: data.javascriptTemplate || FALLBACK_TEMPLATES.javascript
+        });
 
         if (Array.isArray(data.sampleTestCases) && data.sampleTestCases.length > 0) {
           const formattedCases = data.sampleTestCases.map((tc, index) => ({
@@ -130,7 +162,6 @@ const ProblemWorkspace = () => {
     fetchProblem();
   }, [id]);
 
-  // Timer Effect
   useEffect(() => {
     let interval;
     if (timerRunning) {
@@ -145,9 +176,20 @@ const ProblemWorkspace = () => {
     return `${m}:${s}`;
   };
 
-  const handleLanguageChange = (newLang) => {
-    setLanguage(newLang);
-    setCode(STARTER_CODE[newLang] || '');
+  const currentFullCode = fullCodeByLang[language] ?? '';
+  const displayedCode = hideMain ? stripMainBlock(currentFullCode, language) : currentFullCode;
+
+  const handleEditorChange = (val) => {
+    const nextVal = val ?? '';
+    if (hideMain) {
+      // Keep the existing main block intact if user edits while main is hidden
+      const mainMatchJava = currentFullCode.match(/public\s+static\s+void\s+main\s*\([\s\S]*?\n\s*\}/m);
+      if (language === 'java' && mainMatchJava) {
+        setFullCodeByLang(prev => ({ ...prev, java: `${nextVal}\n\n${mainMatchJava[0]}` }));
+        return;
+      }
+    }
+    setFullCodeByLang(prev => ({ ...prev, [language]: nextVal }));
   };
 
   const handleAddTestCase = () => {
@@ -186,7 +228,7 @@ const ProblemWorkspace = () => {
     try {
       const payload = {
         language,
-        sourceCode: code,
+        sourceCode: currentFullCode,
         testCases: testCases.map(tc => ({
           input: tc.input ?? '',
           expectedOutput: tc.expectedOutput ?? ''
@@ -231,7 +273,7 @@ const ProblemWorkspace = () => {
       const payload = {
         problemId: Number(id),
         language,
-        code
+        code: currentFullCode
       };
 
       const response = await fetch(`${getBaseUrl()}api/submit`, {
@@ -280,12 +322,14 @@ const ProblemWorkspace = () => {
           <div className="flex items-center bg-gray-100 dark:bg-[#1A1D24] px-3 py-1.5 rounded-md border border-gray-200 dark:border-gray-700 relative">
             <select
               value={language}
-              onChange={(e) => handleLanguageChange(e.target.value)}
+              onChange={(e) => setLanguage(e.target.value)}
               disabled={isBusy}
               className="bg-transparent appearance-none outline-none cursor-pointer pr-6 font-medium text-sm z-10 w-full"
             >
               <option value="java" className="dark:bg-gray-800">Java</option>
               <option value="python" className="dark:bg-gray-800">Python</option>
+              <option value="cpp" className="dark:bg-gray-800">C++</option>
+              <option value="javascript" className="dark:bg-gray-800">JavaScript</option>
             </select>
             <ChevronDown size={14} className="text-gray-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
@@ -335,7 +379,6 @@ const ProblemWorkspace = () => {
       {/* Main Workspace with Resizable Panels */}
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
 
-        {/* Collapsed Left Panel Stub */}
         {!leftPanelOpen && (
           <div
             className="w-full h-10 lg:w-10 lg:h-full shrink-0 flex flex-row lg:flex-col items-center justify-center lg:justify-start lg:py-4 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0B0D14] cursor-pointer hover:bg-gray-100 dark:hover:bg-[#1A1D24]"
@@ -420,16 +463,25 @@ const ProblemWorkspace = () => {
               {/* Editor Panel */}
               <Panel defaultSize={bottomPanelOpen ? 60 : 100} minSize={20}>
                 <div className="h-full flex flex-col bg-white dark:bg-[#12141C] relative">
-                  <div className="h-10 shrink-0 flex items-center px-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0B0D14]">
+                  <div className="h-10 shrink-0 flex items-center justify-between px-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0B0D14]">
                     <span className="font-medium text-sm text-gray-600 dark:text-gray-300">Code Editor</span>
+                    <button
+                      type="button"
+                      onClick={() => setHideMain(prev => !prev)}
+                      className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded bg-gray-200/80 dark:bg-[#1A1D24] hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 transition-colors"
+                      title="Toggle visibility of main method / entry wrapper"
+                    >
+                      {hideMain ? <Eye size={13} /> : <EyeOff size={13} />}
+                      {hideMain ? 'Show Main' : 'Hide Main'}
+                    </button>
                   </div>
                   <div className="flex-1 relative min-h-0">
                     <Editor
                       height="100%"
-                      language={language}
+                      language={language === 'cpp' ? 'cpp' : language}
                       theme={isDark ? 'vs-dark' : 'light'}
-                      value={code}
-                      onChange={(val) => setCode(val ?? '')}
+                      value={displayedCode}
+                      onChange={handleEditorChange}
                       options={{ minimap: { enabled: false }, fontSize: isMobile ? 12 : 14 }}
                     />
                   </div>
