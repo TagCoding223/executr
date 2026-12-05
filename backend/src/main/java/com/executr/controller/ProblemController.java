@@ -1,8 +1,12 @@
 package com.executr.controller;
 
+import com.executr.dto.response.ProblemWorkspaceResponse;
 import com.executr.entity.Problem;
 import com.executr.service.ProblemService;
 import lombok.RequiredArgsConstructor;
+
+import javax.annotation.Nonnull;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -24,18 +28,18 @@ public class ProblemController {
     public ResponseEntity<Page<Problem>> getProblems(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String search,
-            @RequestParam(required = false) String difficulty) {
+            @RequestParam(required = false) @Nonnull String search,
+            @RequestParam(required = false) @Nonnull String difficulty) {
         Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
         Page<Problem> problemsPage = problemService.getPaginatedProblems(search, difficulty, pageable);
         return ResponseEntity.ok(problemsPage);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Problem> getProblemById(@PathVariable Long id) {
+    public ResponseEntity<ProblemWorkspaceResponse> getProblemById(@PathVariable Long id) {
         try {
-            Problem problem = problemService.getProblemById(id);
-            return ResponseEntity.ok(problem);
+            ProblemWorkspaceResponse response = problemService.getProblemWorkspaceById(id);
+            return ResponseEntity.ok(response);
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
         }
