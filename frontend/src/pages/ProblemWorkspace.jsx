@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
   Play,
+  Send,
   Timer,
   ChevronDown,
   ChevronRight,
@@ -12,16 +15,16 @@ import {
   Plus,
   Trash2,
   LayoutTemplate,
-  Loader2
+  Loader2,
+  CheckCircle2,
+  XCircle
 } from 'lucide-react';
 
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
+const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
 
 const STARTER_CODE = {
-  java: `class Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}`,
-  python: `class Solution:\n    def solve(self):\n        # Write your solution here\n        pass`,
-  cpp: `#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    // Write your solution here\n    return 0;\n}`,
-  javascript: `function solve() {\n    // Write your solution here\n}\n`
+  java: `import java.util.*;\n\npublic class Solution {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Write your solution here\n    }\n}`,
+  python: `import sys\n\ndef solve():\n    data = sys.stdin.read().strip()\n    # Write your solution here\n\nif __name__ == "__main__":\n    solve()\n`
 };
 
 const ProblemWorkspace = () => {
@@ -32,7 +35,7 @@ const ProblemWorkspace = () => {
   const [isLoadingProblem, setIsLoadingProblem] = useState(true);
   const [problemError, setProblemError] = useState('');
 
-  // UI State (matches EditorWorkspace)
+  // UI State
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [bottomPanelOpen, setBottomPanelOpen] = useState(true);
   const [activeIoTab, setActiveIoTab] = useState('input');
@@ -44,13 +47,19 @@ const ProblemWorkspace = () => {
   const [language, setLanguage] = useState('java');
   const [code, setCode] = useState(STARTER_CODE.java);
 
+  // Execution & Submission State
+  const [isRunning, setIsRunning] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [runResult, setRunResult] = useState(null);
+  const [submitResult, setSubmitResult] = useState(null);
+
   // Timer State
   const [time, setTime] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
 
-  // Test Cases State
+  // Visible / Custom Test Cases State (only sample test cases come from server)
   const [testCases, setTestCases] = useState([
-    { id: 1, name: 'Case 1', input: '', output: '' }
+    { id: 1, name: 'Case 1', input: '', expectedOutput: '' }
   ]);
   const [activeCaseId, setActiveCaseId] = useState(1);
   const activeTestCase = testCases.find(tc => tc.id === activeCaseId) || testCases[0];
@@ -74,16 +83,20 @@ const ProblemWorkspace = () => {
     };
   }, []);
 
-  // Fetch problem details from server by ID
+  // Fetch problem & only visible sample test cases from server by ID
   useEffect(() => {
     const fetchProblem = async () => {
       if (!id) return;
       setIsLoadingProblem(true);
       setProblemError('');
+      setRunResult(null);
+      setSubmitResult(null);
+
       const token = localStorage.getItem('token');
+      const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
 
       try {
-        const response = await fetch(`${BACKEND_BASE_URL}api/problems/${id}`, {
+        const response = await fetch(`${baseUrl}api/problems/${id}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {}
         });
 
@@ -94,16 +107,18 @@ const ProblemWorkspace = () => {
         const data = await response.json();
         setProblem(data);
 
-        // Load sample test cases if provided by backend
-        if (Array.isArray(data.testCases) && data.testCases.length > 0) {
-          const formattedCases = data.testCases.map((tc, index) => ({
+        if (Array.isArray(data.sampleTestCases) && data.sampleTestCases.length > 0) {
+          const formattedCases = data.sampleTestCases.map((tc, index) => ({
             id: tc.id ?? index + 1,
             name: `Case ${index + 1}`,
             input: tc.inputData ?? '',
-            output: tc.expectedOutput ?? ''
+            expectedOutput: tc.expectedOutput ?? ''
           }));
           setTestCases(formattedCases);
           setActiveCaseId(formattedCases[0].id);
+        } else {
+          setTestCases([{ id: 1, name: 'Case 1', input: '', expectedOutput: '' }]);
+          setActiveCaseId(1);
         }
       } catch (err) {
         setProblemError(err.message || 'Failed to fetch problem.');
@@ -137,7 +152,7 @@ const ProblemWorkspace = () => {
 
   const handleAddTestCase = () => {
     const newId = testCases.length ? Math.max(...testCases.map(t => t.id)) + 1 : 1;
-    setTestCases([...testCases, { id: newId, name: `Case ${newId}`, input: '', output: '' }]);
+    setTestCases([...testCases, { id: newId, name: `Case ${newId}`, input: '', expectedOutput: '' }]);
     setActiveCaseId(newId);
   };
 
@@ -150,7 +165,106 @@ const ProblemWorkspace = () => {
     }
   };
 
+  const getAuthHeaders = () => {
+    const token = localStorage.getItem('token');
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    };
+  };
+
+  const getBaseUrl = () =>
+    BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
+
+  const handleRun = async () => {
+    if (isRunning || isSubmitting) return;
+    setIsRunning(true);
+    setSubmitResult(null);
+    setBottomPanelOpen(true);
+    setActiveIoTab('output');
+
+    try {
+      const payload = {
+        language,
+        sourceCode: code,
+        testCases: testCases.map(tc => ({
+          input: tc.input ?? '',
+          expectedOutput: tc.expectedOutput ?? ''
+        }))
+      };
+
+      const response = await fetch(`${getBaseUrl()}api/execute`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload)
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        setRunResult({
+          output: null,
+          error: data.error || data.message || 'Execution request failed.',
+          caseResults: []
+        });
+      } else {
+        setRunResult(data);
+      }
+    } catch (err) {
+      setRunResult({
+        output: null,
+        error: `Network error while running code: ${err.message}`,
+        caseResults: []
+      });
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (isRunning || isSubmitting || !id) return;
+    setIsSubmitting(true);
+    setRunResult(null);
+    setBottomPanelOpen(true);
+    setActiveIoTab('output');
+
+    try {
+      const payload = {
+        problemId: Number(id),
+        language,
+        code
+      };
+
+      const response = await fetch(`${getBaseUrl()}api/submit`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload)
+      });
+
+      const data = await response.json();
+      if (!response.ok && !data.errorMessage) {
+        setSubmitResult({
+          allPassed: false,
+          errorMessage: data.message || 'Submission request failed.',
+          actualOutput: '',
+          expectedOutput: ''
+        });
+      } else {
+        setSubmitResult(data);
+      }
+    } catch (err) {
+      setSubmitResult({
+        allPassed: false,
+        errorMessage: `Network error while submitting code: ${err.message}`,
+        actualOutput: '',
+        expectedOutput: ''
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const problemTitle = problem?.title || `Problem #${id}`;
+  const isBusy = isRunning || isSubmitting;
 
   return (
     <div className="h-screen w-full flex flex-col bg-gray-50 dark:bg-[#0B0D14] text-gray-900 dark:text-gray-100 font-sans overflow-hidden">
@@ -162,24 +276,38 @@ const ProblemWorkspace = () => {
           <span className="truncate">{problemTitle}</span>
         </div>
 
-        <div className="flex flex-1 sm:flex-none justify-start sm:justify-center items-center gap-2 sm:gap-4 ml-2 sm:ml-0">
+        <div className="flex flex-1 sm:flex-none justify-start sm:justify-center items-center gap-2 sm:gap-3 ml-2 sm:ml-0">
           <div className="flex items-center bg-gray-100 dark:bg-[#1A1D24] px-3 py-1.5 rounded-md border border-gray-200 dark:border-gray-700 relative">
             <select
               value={language}
               onChange={(e) => handleLanguageChange(e.target.value)}
+              disabled={isBusy}
               className="bg-transparent appearance-none outline-none cursor-pointer pr-6 font-medium text-sm z-10 w-full"
             >
               <option value="java" className="dark:bg-gray-800">Java</option>
               <option value="python" className="dark:bg-gray-800">Python</option>
-              <option value="cpp" className="dark:bg-gray-800">C++</option>
-              <option value="javascript" className="dark:bg-gray-800">JavaScript</option>
             </select>
             <ChevronDown size={14} className="text-gray-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          <button className="flex items-center gap-1 sm:gap-2 px-4 sm:px-5 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-md font-medium transition-colors shadow-sm text-sm sm:text-base">
-            <Play size={16} fill="currentColor" />
+          <button
+            type="button"
+            onClick={handleRun}
+            disabled={isBusy}
+            className="flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-1.5 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white rounded-md font-medium transition-colors shadow-sm text-sm"
+          >
+            {isRunning ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} fill="currentColor" />}
             Run
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={isBusy}
+            className="flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-md font-medium transition-colors shadow-sm text-sm"
+          >
+            {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
+            Submit
           </button>
         </div>
 
@@ -188,12 +316,14 @@ const ProblemWorkspace = () => {
             {formatTime(time)}
           </div>
           <button
+            type="button"
             onClick={() => setTimerRunning(!timerRunning)}
             className={`p-1.5 sm:p-2 rounded-md transition-colors ${timerRunning ? 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'}`}
           >
             <Timer size={16} className="sm:w-4.5 sm:h-4.5" />
           </button>
           <button
+            type="button"
             onClick={() => { setTime(0); setTimerRunning(false); }}
             className="hidden sm:block text-sm text-gray-500 hover:text-gray-800 dark:hover:text-white"
           >
@@ -228,13 +358,13 @@ const ProblemWorkspace = () => {
                 <div className="h-full flex flex-col bg-white dark:bg-[#12141C]">
                   <div className="h-10 shrink-0 flex items-center justify-between px-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0B0D14]">
                     <span className="font-medium text-sm">Description</span>
-                    <button onClick={() => setLeftPanelOpen(false)} className="text-gray-500 hover:text-gray-800 dark:hover:text-white">
+                    <button type="button" onClick={() => setLeftPanelOpen(false)} className="text-gray-500 hover:text-gray-800 dark:hover:text-white">
                       <ChevronLeft size={16} className="hidden lg:block" />
                       <ChevronUp size={16} className="block lg:hidden" />
                     </button>
                   </div>
 
-                  <div className="flex-1 p-4 sm:p-6 overflow-y-auto prose dark:prose-invert max-w-none min-h-0">
+                  <div className="flex-1 p-4 sm:p-6 overflow-y-auto min-h-0">
                     {isLoadingProblem ? (
                       <div className="flex items-center justify-center py-12 text-gray-500">
                         <Loader2 className="animate-spin mr-2 text-blue-500" size={20} />
@@ -244,7 +374,7 @@ const ProblemWorkspace = () => {
                       <div className="text-red-500 text-sm">{problemError}</div>
                     ) : (
                       <>
-                        <div className="flex items-center gap-3 mb-4 not-prose">
+                        <div className="flex items-center gap-3 mb-4">
                           <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white">
                             {problem.id}. {problem.title}
                           </h2>
@@ -255,16 +385,20 @@ const ProblemWorkspace = () => {
                           )}
                         </div>
 
-                        <div className="whitespace-pre-line text-sm sm:text-base text-gray-700 dark:text-gray-300">
-                          {problem.description}
+                        <div className="prose dark:prose-invert max-w-none text-sm sm:text-base text-gray-700 dark:text-gray-300 [&_pre]:bg-gray-100 [&_pre]:dark:bg-[#0B0D14] [&_pre]:p-3 [&_pre]:rounded-md [&_pre]:border [&_pre]:border-gray-200 [&_pre]:dark:border-gray-800 [&_code]:font-mono [&_code]:text-xs sm:[&_code]:text-sm">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {problem.description || ''}
+                          </ReactMarkdown>
                         </div>
 
                         {problem.constraints && (
-                          <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-800 not-prose">
+                          <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-800">
                             <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">Constraints</h3>
-                            <pre className="p-3 rounded-md bg-gray-50 dark:bg-[#0B0D14] border border-gray-200 dark:border-gray-800 text-xs font-mono text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
-                              {problem.constraints}
-                            </pre>
+                            <div className="prose dark:prose-invert max-w-none p-3 rounded-md bg-gray-50 dark:bg-[#0B0D14] border border-gray-200 dark:border-gray-800 text-xs sm:text-sm text-gray-700 dark:text-gray-300">
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                {problem.constraints}
+                              </ReactMarkdown>
+                            </div>
                           </div>
                         )}
                       </>
@@ -295,7 +429,7 @@ const ProblemWorkspace = () => {
                       language={language}
                       theme={isDark ? 'vs-dark' : 'light'}
                       value={code}
-                      onChange={setCode}
+                      onChange={(val) => setCode(val ?? '')}
                       options={{ minimap: { enabled: false }, fontSize: isMobile ? 12 : 14 }}
                     />
                   </div>
@@ -315,19 +449,21 @@ const ProblemWorkspace = () => {
                     <div className="h-10 shrink-0 flex items-center justify-between px-2 sm:px-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0B0D14]">
                       <div className="flex gap-2 sm:gap-4 h-full">
                         <button
+                          type="button"
                           onClick={() => setActiveIoTab('input')}
                           className={`h-full px-2 text-xs sm:text-sm font-medium border-b-2 transition-colors ${activeIoTab === 'input' ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'}`}
                         >
                           Test Cases
                         </button>
                         <button
+                          type="button"
                           onClick={() => setActiveIoTab('output')}
                           className={`h-full px-2 text-xs sm:text-sm font-medium border-b-2 transition-colors ${activeIoTab === 'output' ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'}`}
                         >
                           Execution Output
                         </button>
                       </div>
-                      <button onClick={() => setBottomPanelOpen(false)} className="text-gray-500 hover:text-gray-800 dark:hover:text-white p-2">
+                      <button type="button" onClick={() => setBottomPanelOpen(false)} className="text-gray-500 hover:text-gray-800 dark:hover:text-white p-2">
                         <ChevronDown size={16} />
                       </button>
                     </div>
@@ -348,13 +484,13 @@ const ProblemWorkspace = () => {
                                 )}
                               </div>
                             ))}
-                            <button onClick={handleAddTestCase} className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-gray-100 text-gray-600 dark:bg-gray-800/50 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800 text-sm font-medium transition-colors shrink-0">
+                            <button type="button" onClick={handleAddTestCase} className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-gray-100 text-gray-600 dark:bg-gray-800/50 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800 text-sm font-medium transition-colors shrink-0">
                               <Plus size={14} /> New Case
                             </button>
                           </div>
 
                           <div className="flex-1 flex flex-col min-h-0">
-                            <p className="text-xs text-gray-500 mb-1 sm:mb-2 shrink-0">Standard Input</p>
+                            <p className="text-xs text-gray-500 mb-1 sm:mb-2 shrink-0">Standard Input (supports spaces, multi-line &amp; matrices)</p>
                             <textarea
                               className="w-full flex-1 p-2 sm:p-3 resize-none rounded-md bg-gray-50 dark:bg-[#0B0D14] border border-gray-200 dark:border-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono text-sm text-gray-800 dark:text-gray-300"
                               value={activeTestCase?.input || ''}
@@ -367,9 +503,75 @@ const ProblemWorkspace = () => {
                           </div>
                         </div>
                       ) : (
-                        <div className="flex-1 p-4 font-mono text-sm text-gray-600 dark:text-gray-400 overflow-y-auto">
-                          <p className="mb-2">Ready to run.</p>
-                          <p className="text-xs opacity-50">Click 'Run' to execute your code against the active test cases.</p>
+                        <div className="flex-1 p-4 font-mono text-sm overflow-y-auto space-y-3">
+                          {isRunning || isSubmitting ? (
+                            <div className="flex items-center gap-2 text-gray-500">
+                              <Loader2 size={18} className="animate-spin text-blue-500" />
+                              <span>{isSubmitting ? 'Evaluating against all test cases in Docker...' : 'Running against visible test cases in Docker...'}</span>
+                            </div>
+                          ) : submitResult ? (
+                            submitResult.allPassed ? (
+                              <div className="p-3 rounded-md bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300 flex items-center gap-2">
+                                <CheckCircle2 size={18} className="shrink-0" />
+                                <span>Accepted — All test cases passed!</span>
+                              </div>
+                            ) : (
+                              <div className="p-3 rounded-md bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 space-y-2">
+                                <div className="flex items-center gap-2 font-semibold">
+                                  <XCircle size={18} className="shrink-0" />
+                                  <span>{submitResult.errorMessage || 'Submission Failed'}</span>
+                                </div>
+                                {submitResult.actualOutput !== undefined && submitResult.actualOutput !== '' && (
+                                  <div>
+                                    <div className="text-xs opacity-75">Actual Output:</div>
+                                    <pre className="whitespace-pre-wrap text-xs mt-0.5">{submitResult.actualOutput}</pre>
+                                  </div>
+                                )}
+                                {submitResult.expectedOutput !== undefined && submitResult.expectedOutput !== '' && (
+                                  <div>
+                                    <div className="text-xs opacity-75">Expected Output:</div>
+                                    <pre className="whitespace-pre-wrap text-xs mt-0.5">{submitResult.expectedOutput}</pre>
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          ) : runResult ? (
+                            runResult.error ? (
+                              <pre className="p-3 rounded-md bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 whitespace-pre-wrap text-xs">
+                                {runResult.error}
+                              </pre>
+                            ) : Array.isArray(runResult.caseResults) && runResult.caseResults.length > 0 ? (
+                              <div className="space-y-2">
+                                {runResult.caseResults.map((res) => (
+                                  <div
+                                    key={res.caseNumber}
+                                    className="p-2.5 rounded-md bg-gray-50 dark:bg-[#0B0D14] border border-gray-200 dark:border-gray-800 text-xs space-y-1"
+                                  >
+                                    <div className="flex items-center justify-between font-semibold">
+                                      <span>Case {res.caseNumber}</span>
+                                      <span className={res.passed ? 'text-green-600 dark:text-green-400' : 'text-yellow-600 dark:text-yellow-400'}>
+                                        {res.error ? 'Error' : res.expectedOutput ? (res.passed ? 'Passed' : 'Mismatch') : 'Executed'}
+                                      </span>
+                                    </div>
+                                    {res.error && <div className="text-red-500 whitespace-pre-wrap">{res.error}</div>}
+                                    <div>
+                                      <span className="text-gray-500">Output: </span>
+                                      <pre className="inline whitespace-pre-wrap text-gray-800 dark:text-gray-200">{res.actualOutput || '(empty)'}</pre>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <pre className="whitespace-pre-wrap text-gray-800 dark:text-gray-200 text-xs">
+                                {runResult.output || 'No output.'}
+                              </pre>
+                            )
+                          ) : (
+                            <div className="text-gray-500">
+                              <p className="mb-2">Ready to run.</p>
+                              <p className="text-xs opacity-60">Click &apos;Run&apos; for visible test cases or &apos;Submit&apos; for full evaluation.</p>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -378,7 +580,7 @@ const ProblemWorkspace = () => {
               ) : (
                 <div className="h-10 shrink-0 flex items-center justify-between px-2 sm:px-4 border-t border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0B0D14]">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-300">Terminal</span>
-                  <button onClick={() => setBottomPanelOpen(true)} className="text-gray-500 hover:text-gray-800 dark:hover:text-white p-2">
+                  <button type="button" onClick={() => setBottomPanelOpen(true)} className="text-gray-500 hover:text-gray-800 dark:hover:text-white p-2">
                     <ChevronUp size={16} />
                   </button>
                 </div>
