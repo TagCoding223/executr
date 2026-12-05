@@ -1,6 +1,8 @@
 package com.executr.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import jakarta.persistence.*;
 import lombok.Data;
 
@@ -19,6 +21,7 @@ public class ProposalTestCase {
     @Column(columnDefinition = "TEXT", nullable = false)
     private String expectedOutput;
 
+    @JsonProperty("isSample")
     private boolean isSample = false;
 
     @ManyToOne(fetch = FetchType.LAZY)

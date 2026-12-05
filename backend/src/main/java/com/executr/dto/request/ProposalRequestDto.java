@@ -1,6 +1,8 @@
 package com.executr.dto.request;
 
 import com.executr.entity.Problem.Difficulty;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import lombok.Data;
 import java.util.List;
 
@@ -21,6 +23,7 @@ public class ProposalRequestDto {
     public static class TestCaseDto {
         private String inputData;
         private String expectedOutput;
+        @JsonProperty("isSample")
         private boolean isSample;
     }
 }
