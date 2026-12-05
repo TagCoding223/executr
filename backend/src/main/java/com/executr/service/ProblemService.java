@@ -82,4 +82,17 @@ public class ProblemService {
         getProblemById(problemId);
         return testCaseRepository.findByProblemId(problemId);
     }
+
+    @Transactional
+    public void recordSubmissionOutcome(Long problemId, boolean accepted) {
+        Problem problem = getProblemById(problemId);
+        long total = problem.getTotalAttempts() != null ? problem.getTotalAttempts() : 0L;
+        long success = problem.getSuccessfulAttempts() != null ? problem.getSuccessfulAttempts() : 0L;
+
+        problem.setTotalAttempts(total + 1);
+        if (accepted) {
+            problem.setSuccessfulAttempts(success + 1);
+        }
+        problemRepository.save(problem);
+    }
 }

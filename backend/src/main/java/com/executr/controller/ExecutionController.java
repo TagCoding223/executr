@@ -46,6 +46,8 @@ public class ExecutionController {
                 request.getCode(),
                 allTestCases
         );
+
+        problemService.recordSubmissionOutcome(request.getProblemId(), response.isAllPassed());
         return ResponseEntity.ok(response);
     }
 }
