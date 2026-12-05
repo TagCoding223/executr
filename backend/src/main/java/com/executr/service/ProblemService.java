@@ -72,7 +72,11 @@ public class ProblemService {
                 problem.getDescription(),
                 problem.getConstraints(),
                 problem.getSolutionLanguage(),
-                sampleCases
+                sampleCases,
+                problem.getJavaTemplate(),
+                problem.getPythonTemplate(),
+                problem.getCppTemplate(),
+                problem.getJavascriptTemplate()
         );
     }
 
