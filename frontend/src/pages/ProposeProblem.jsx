@@ -2,8 +2,7 @@ import Editor from '@monaco-editor/react';
 import { useState, useEffect } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import {
-  Plus, AlertCircle, CheckCircle2, Loader2, Lock, Play, Timer, ChevronDown, ChevronRight, ChevronLeft,
-  ChevronUp, Trash2, LayoutTemplate
+  Plus, AlertCircle, CheckCircle2, Loader2, Lock, Play, Trash2, Info
 } from 'lucide-react';
 
 const ProposeProblem = () => {
@@ -13,10 +12,13 @@ const ProposeProblem = () => {
     constraints: '',
     descriptionMarkdown: '',
     solutionLanguage: 'java',
-    solutionCode: ''
+    solutionCode: `import java.util.*;\n\npublic class Solution {\n    public static int solve(int[] nums, int target) {\n        // Implement solution logic here\n        return 0;\n    }\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n        int[] nums = new int[n];\n        for (int i = 0; i < n; i++) nums[i] = sc.nextInt();\n        int target = sc.hasNextInt() ? sc.nextInt() : 0;\n        System.out.println(solve(nums, target));\n    }\n}`,
+    javaTemplate: '',
+    pythonTemplate: '',
+    cppTemplate: '',
+    javascriptTemplate: ''
   });
 
-  // Instant Theme Detection
   const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
 
   useEffect(() => {
@@ -24,17 +26,12 @@ const ProposeProblem = () => {
       setIsDark(document.documentElement.classList.contains('dark'));
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-    return () => {
-      observer.disconnect();
-    };
+    return () => observer.disconnect();
   }, []);
 
-  const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
+  const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
 
-  // Track temporary local files mapped to blob URLs
   const [imageFilesMap, setImageFilesMap] = useState(new Map());
-
   const [testCases, setTestCases] = useState([
     { inputData: '', expectedOutput: '', isSample: true }
   ]);
@@ -42,16 +39,13 @@ const ProposeProblem = () => {
   const [error, setError] = useState('');
   const [showSuccessModal, setShowSuccessModal] = useState(false);
 
-  // Validation Execution State
   const [isValidating, setIsValidating] = useState(false);
-  const [validationResult, setValidationResult] = useState(null); // { success: boolean, message: string }
+  const [validationResult, setValidationResult] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Rate Limiting State
   const [isLocked, setIsLocked] = useState(false);
   const [timeRemaining, setTimeRemaining] = useState('');
 
-  // Check LocalStorage for rate limiting on mount
   useEffect(() => {
     const checkRateLimit = () => {
       const lastSubmit = localStorage.getItem('executr_last_proposal');
@@ -85,16 +79,13 @@ const ProposeProblem = () => {
 
   const handleTestCaseChange = (index, field, value) => {
     const updated = [...testCases];
-    updated[index][field] = value;
+    updated[index] = { ...updated[index], [field]: value };
     setTestCases(updated);
   };
 
-  // Local Image Interceptor (No server requests yet)
   const handleLocalImageInsert = (file) => {
     const blobUrl = URL.createObjectURL(file);
-
     setImageFilesMap(prev => new Map(prev).set(blobUrl, file));
-
     const markdownImage = `\n![Diagram](${blobUrl})\n`;
     setFormData(prev => ({
       ...prev,
@@ -102,7 +93,6 @@ const ProposeProblem = () => {
     }));
   };
 
-  // Handles Ctrl+V / Cmd+V
   const handlePaste = (event) => {
     const items = event.clipboardData?.items;
     if (!items) return;
@@ -115,7 +105,6 @@ const ProposeProblem = () => {
     }
   };
 
-  // Handles drag-and-drop
   const handleDrop = (event) => {
     const files = event.dataTransfer?.files;
     if (!files) return;
@@ -127,29 +116,24 @@ const ProposeProblem = () => {
     }
   };
 
-  // Send code + test cases to execution engine
   const handleRunValidation = async () => {
     setIsValidating(true);
     setValidationResult(null);
 
-    // Map testCases state to the DTO structure expected by backend (input & expectedOutput)
     const formattedTestCases = testCases.map(tc => ({
       input: tc.inputData,
       expectedOutput: tc.expectedOutput
     }));
 
-    // console.log("Language:", formData.solutionLanguage);
-    // console.log("Code:", formData.solutionCode);
-    // console.log("Formatted Test Cases:", formattedTestCases);
-
     try {
-      const response = await fetch(BACKEND_BASE_URL + 'api/problems/public/validate-solution', {
+      const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
+      const response = await fetch(`${baseUrl}api/problems/public/validate-solution`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           language: formData.solutionLanguage,
           code: formData.solutionCode,
-          testCases: formattedTestCases // Use formattedTestCases here
+          testCases: formattedTestCases
         })
       });
 
@@ -158,9 +142,9 @@ const ProposeProblem = () => {
       if (data.allPassed) {
         setValidationResult({ success: true, message: 'All test cases passed! Proposal unlocked.' });
       } else {
-        setValidationResult({ 
-          success: false, 
-          message: `Failed at test case ${data.failedIndex + 1}: ${data.errorMessage}` 
+        setValidationResult({
+          success: false,
+          message: `Failed at test case ${(data.failedIndex ?? 0) + 1}: ${data.errorMessage}`
         });
       }
     } catch (err) {
@@ -170,11 +154,10 @@ const ProposeProblem = () => {
     }
   };
 
-  // Cloudinary direct upload helper
   const uploadToCloudinary = async (file) => {
     const data = new FormData();
     data.append('file', file);
-    data.append('upload_preset', 'YOUR_CLOUDINARY_PRESET'); // Replace with your preset
+    data.append('upload_preset', 'YOUR_CLOUDINARY_PRESET');
 
     const res = await fetch('https://api.cloudinary.com/v1_1/YOUR_CLOUD_NAME/image/upload', {
       method: 'POST',
@@ -184,7 +167,6 @@ const ProposeProblem = () => {
     return json.secure_url;
   };
 
-  // Unified submit proposal handler
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isLocked) return;
@@ -195,7 +177,6 @@ const ProposeProblem = () => {
     try {
       let updatedMarkdown = formData.descriptionMarkdown;
 
-      // 1. Extract valid images and upload to Cloudinary
       for (const [blobUrl, file] of imageFilesMap.entries()) {
         if (updatedMarkdown.includes(blobUrl)) {
           const cloudinaryUrl = await uploadToCloudinary(file);
@@ -204,21 +185,20 @@ const ProposeProblem = () => {
         URL.revokeObjectURL(blobUrl);
       }
 
-      // 2. Map testCases state to the DTO structure (inputData -> input)
       const formattedTestCases = testCases.map(tc => ({
         inputData: tc.inputData,
         expectedOutput: tc.expectedOutput,
-        isSample: tc.isSample
+        isSample: Boolean(tc.isSample)
       }));
 
-      // 3. Final POST to Spring Boot backend
-      const payload = { 
-        ...formData, 
+      const payload = {
+        ...formData,
         descriptionMarkdown: updatedMarkdown,
         testCases: formattedTestCases
       };
 
-      const response = await fetch(BACKEND_BASE_URL + 'api/problems/public/propose', {
+      const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
+      const response = await fetch(`${baseUrl}api/problems/public/propose`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -231,12 +211,10 @@ const ProposeProblem = () => {
         throw new Error('Failed to submit proposal. Please try again.');
       }
 
-      // 4. Handle Success State
       localStorage.setItem('executr_last_proposal', new Date().toISOString());
       setShowSuccessModal(true);
       setIsLocked(true);
       setTimeRemaining('24 hours');
-
     } catch (err) {
       setError(err.message);
     } finally {
@@ -251,6 +229,19 @@ const ProposeProblem = () => {
         <div className="mb-8">
           <h1 className="text-3xl font-bold">Contribute a Problem</h1>
           <p className="text-gray-500 dark:text-gray-400 mt-2">Submit your algorithm challenge to be featured on Executr.</p>
+        </div>
+
+        {/* Input / Output & Entry-Point Guide */}
+        <div className="bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 rounded-xl p-5 space-y-2 text-sm">
+          <div className="flex items-center gap-2 font-semibold text-blue-800 dark:text-blue-300">
+            <Info size={18} className="shrink-0" />
+            <span>Input/Output &amp; Solution Entry-Point Guide</span>
+          </div>
+          <ul className="list-disc pl-5 space-y-1 text-gray-700 dark:text-gray-300 text-xs sm:text-sm">
+            <li><strong>Arrays &amp; Matrices:</strong> Put sizes on the first line (e.g., <code>N</code> or <code>rows cols</code>) and elements on following lines separated by spaces or newlines.</li>
+            <li><strong>Strings with Spaces, Characters &amp; Booleans:</strong> Keep full-line strings with spaces on their own line, single chars as tokens (e.g., <code>a</code>), and booleans as <code>true</code>/<code>false</code> or <code>1</code>/<code>0</code>.</li>
+            <li><strong>Structure (`main` &rarr; `Solution`):</strong> Read inputs from <code>stdin</code> inside <code>main</code> / entry point and call your <code>Solution</code> method so admins can easily extract starter templates.</li>
+          </ul>
         </div>
 
         {isLocked && (
@@ -306,7 +297,7 @@ const ProposeProblem = () => {
                 <input
                   disabled={isLocked || isSubmitting}
                   type="text"
-                  value={formData.tags}
+                  value={formData.tags || ''}
                   onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
                   className="w-full px-4 py-2 bg-gray-50 dark:bg-[#0B0D14] border border-gray-300 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
                   placeholder="Arrays, Hash Table, Math"
@@ -317,21 +308,14 @@ const ProposeProblem = () => {
 
           {/* Section 2: Markdown Editor */}
           <div className="bg-white dark:bg-[#12141C] p-6 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
-            <label className="block text-sm font-medium">Problem Description & Constraints *</label>
+            <label className="block text-sm font-medium">Problem Description &amp; Constraints *</label>
 
-            {/* 
-              We use two wrappers with Tailwind's hidden/block classes 
-              to ensure the editor perfectly respects your Dark/Light mode toggle.
-            */}
-
-            {/* Light Mode Editor */}
             <div data-color-mode="light" className="dark:hidden">
               <MDEditor
                 value={formData.descriptionMarkdown}
                 onChange={(val) => setFormData({ ...formData, descriptionMarkdown: val || '' })}
                 height={400}
                 preview="live"
-                className="border-gray-300!"
                 textareaProps={{
                   onPaste: handlePaste,
                   onDrop: handleDrop,
@@ -340,7 +324,6 @@ const ProposeProblem = () => {
               />
             </div>
 
-            {/* Dark Mode Editor */}
             <div data-color-mode="dark" className="hidden dark:block">
               <MDEditor
                 value={formData.descriptionMarkdown}
@@ -389,7 +372,7 @@ const ProposeProblem = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium mb-1">Input Data</label>
+                    <label className="block text-xs font-medium mb-1">Input Data (stdin)</label>
                     <textarea
                       required
                       disabled={isLocked || isSubmitting}
@@ -400,7 +383,7 @@ const ProposeProblem = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium mb-1">Expected Output</label>
+                    <label className="block text-xs font-medium mb-1">Expected Output (stdout)</label>
                     <textarea
                       required
                       disabled={isLocked || isSubmitting}
@@ -412,11 +395,11 @@ const ProposeProblem = () => {
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 mt-2">
+                <label className="flex items-center gap-2 mt-2 cursor-pointer">
                   <input
                     type="checkbox"
                     disabled={isLocked || isSubmitting}
-                    checked={tc.isSample}
+                    checked={Boolean(tc.isSample)}
                     onChange={(e) => handleTestCaseChange(index, 'isSample', e.target.checked)}
                     className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-50"
                   />
@@ -429,7 +412,6 @@ const ProposeProblem = () => {
           {/* Section 4: Constraints Input */}
           <div className="bg-white dark:bg-[#12141C] p-6 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-2">
             <label className="block text-sm font-medium">Constraints *</label>
-
             <textarea
               rows={3}
               value={formData.constraints}
@@ -443,22 +425,21 @@ const ProposeProblem = () => {
           <div className="bg-white dark:bg-[#12141C] p-6 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
             <div className="flex justify-between items-center">
               <div>
-                <h3 className="text-lg font-semibold">Reference Solution (With Main Method)</h3>
-                <p className="text-xs text-gray-500">Provide a complete solution capable of parsing input and validating output.</p>
+                <h3 className="text-lg font-semibold">Complete Reference Solution (With Main &amp; Solution Method)</h3>
+                <p className="text-xs text-gray-500">Provide full runnable code reading stdin in main/entry point and calling your solution method.</p>
               </div>
 
-              {/* Language Selector */}
               <select
                 value={formData.solutionLanguage}
                 onChange={(e) => {
                   setFormData({ ...formData, solutionLanguage: e.target.value });
-                  setValidationResult(null); // Reset gate on change
+                  setValidationResult(null);
                 }}
                 className="p-2 bg-gray-50 dark:bg-[#1A1D24] border border-gray-300 dark:border-gray-700 rounded-lg text-sm font-medium"
               >
                 <option value="java">Java</option>
-                <option value="cpp">C++</option>
                 <option value="python">Python</option>
+                <option value="cpp">C++</option>
                 <option value="javascript">JavaScript</option>
               </select>
             </div>
@@ -470,14 +451,13 @@ const ProposeProblem = () => {
                 value={formData.solutionCode}
                 onChange={(val) => {
                   setFormData({ ...formData, solutionCode: val || '' });
-                  setValidationResult(null); // Reset validation gate on edit
+                  setValidationResult(null);
                 }}
                 theme={isDark ? 'vs-dark' : 'light'}
                 options={{ minimap: { enabled: false }, fontSize: 14 }}
               />
             </div>
 
-            {/* Test & Validation Gate Button */}
             <div className="flex items-center justify-between pt-2">
               <button
                 type="button"
@@ -489,7 +469,6 @@ const ProposeProblem = () => {
                 Validate Solution Against Test Cases
               </button>
 
-              {/* Status Indicator */}
               {validationResult && (
                 <div className={`flex items-center gap-2 text-sm font-medium ${validationResult.success ? 'text-green-500' : 'text-red-500'}`}>
                   {validationResult.success ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
@@ -499,7 +478,6 @@ const ProposeProblem = () => {
             </div>
           </div>
 
-          {/* Final Submit Proposal Button */}
           <div className="flex justify-end pt-4">
             <button
               type="submit"
@@ -513,7 +491,6 @@ const ProposeProblem = () => {
         </form>
       </div>
 
-      {/* Success Modal */}
       {showSuccessModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#12141C] p-6 rounded-xl shadow-2xl max-w-md w-full text-center space-y-4">
@@ -525,7 +502,7 @@ const ProposeProblem = () => {
             <button
               onClick={() => {
                 setShowSuccessModal(false);
-                window.location.href = '/problems'; // Redirect to directory
+                window.location.href = '/problems';
               }}
               className="mt-4 w-full px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 rounded-lg font-medium transition-colors"
             >
