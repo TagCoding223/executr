@@ -20,6 +20,7 @@ const Profile = lazy(() => import('./pages/Profile'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const ProposeProblem = lazy(() => import('./pages/ProposeProblem'));
 const AdminProposalReview = lazy(() => import('./pages/AdminProposalReview'));
+const ProblemWorkspace = lazy(() => import('./pages/ProblemWorkspace'));
 
 // Layout component for pages that require the standard Navbar
 const MainLayout = () => {
@@ -54,7 +55,7 @@ function App() {
           </Route>
 
           <Route path="/playground" element={<EditorWorkspace mode="playground" />} />
-          <Route path="/problem/:id" element={<EditorWorkspace mode="problem" />} />
+          <Route path="/problem/:id" element={<ProblemWorkspace />} />
         </Route>
 
         {/* Admin Routes */}
