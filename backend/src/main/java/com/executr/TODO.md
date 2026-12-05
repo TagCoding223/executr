@@ -1,0 +1,1 @@
+1. when submit a problem proposer then check is_sample attribute in test_cases table
