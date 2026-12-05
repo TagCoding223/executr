@@ -1,5 +1,6 @@
 package com.executr.controller;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +22,8 @@ public class ProblemProposalController {
 
     private final RateLimitingService rateLimitingService;
     private final ProblemProposalService problemProposalService;
+    @Value("${app.proposal.max-limit}")
+    private int MAX_PROPOSALS_PER_DAY;
 
     @PostMapping("/propose")
     public ResponseEntity<?> submitProposal(@RequestBody ProposalRequestDto requestDto, HttpServletRequest request) {
@@ -28,7 +31,7 @@ public class ProblemProposalController {
 
         if (!rateLimitingService.isAllowedToSubmit(clientIp)) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .body("Rate limit exceeded: You can only submit 3 proposals per 24 hours.");
+                    .body("Rate limit exceeded: You can only submit "+MAX_PROPOSALS_PER_DAY+" proposals per 24 hours.");
         }
 
         // Delegate business logic to the service

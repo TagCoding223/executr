@@ -30,6 +30,7 @@ const ProposeProblem = () => {
   }, []);
 
   const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
+  const MAX_LIMIT = import.meta.env.VITE_PROPOSAL_MAX_LIMIT_PER_DAY || 3;
 
   const [imageFilesMap, setImageFilesMap] = useState(new Map());
   const [testCases, setTestCases] = useState([
@@ -45,22 +46,26 @@ const ProposeProblem = () => {
 
   const [isLocked, setIsLocked] = useState(false);
   const [timeRemaining, setTimeRemaining] = useState('');
+  const [submitCount, setSubmitCount] = useState(localStorage.getItem('proposal_count'));
 
   useEffect(() => {
+    // a developer and hacker easily maniuplate the varible so getting count from server is wate check the count on proposal submission and handle on client side by localstrorage.
     const checkRateLimit = () => {
       const lastSubmit = localStorage.getItem('executr_last_proposal');
-      if (lastSubmit) {
+      if (lastSubmit && submitCount) {
         const submitTime = new Date(lastSubmit).getTime();
         const now = new Date().getTime();
         const hoursPassed = (now - submitTime) / (1000 * 60 * 60);
 
-        if (hoursPassed < 24) {
+        if (hoursPassed < 24 && submitCount >= MAX_LIMIT) {
           setIsLocked(true);
           const hoursLeft = Math.ceil(24 - hoursPassed);
           setTimeRemaining(`${hoursLeft} hour${hoursLeft > 1 ? 's' : ''}`);
         } else {
           setIsLocked(false);
           localStorage.removeItem('executr_last_proposal');
+          localStorage.setItem('proposal_count',0);
+          setSubmitCount(0);
         }
       }
     };
@@ -212,6 +217,8 @@ const ProposeProblem = () => {
       }
 
       localStorage.setItem('executr_last_proposal', new Date().toISOString());
+      localStorage.setItem('submitCount',submitCount+1);
+      setSubmitCount(submitCount+1);
       setShowSuccessModal(true);
       setIsLocked(true);
       setTimeRemaining('24 hours');

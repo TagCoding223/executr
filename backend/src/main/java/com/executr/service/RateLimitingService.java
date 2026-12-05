@@ -3,6 +3,8 @@ package com.executr.service;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -16,7 +18,9 @@ import java.time.LocalDateTime;
 public class RateLimitingService {
 
     private final IpRateLimitRepository ipRateLimitRepository;
-    private static final int MAX_PROPOSALS_PER_DAY = 3;
+
+    @Value("${app.proposal.max-limit}")
+    private int MAX_PROPOSALS_PER_DAY;
 
     public String extractClientIp(HttpServletRequest request) {
         String ipAddress = request.getHeader("X-Forwarded-For");
