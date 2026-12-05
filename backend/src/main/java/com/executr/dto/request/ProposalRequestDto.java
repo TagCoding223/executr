@@ -2,7 +2,6 @@ package com.executr.dto.request;
 
 import com.executr.entity.Problem.Difficulty;
 import com.fasterxml.jackson.annotation.JsonProperty;
-
 import lombok.Data;
 import java.util.List;
 
@@ -11,12 +10,15 @@ public class ProposalRequestDto {
     private String title;
     private Difficulty difficulty;
     private String descriptionMarkdown;
-    
-    // Added Fields
+
     private String constraints;
     private String solutionLanguage;
     private String solutionCode;
-    
+    private String javaTemplate;
+    private String pythonTemplate;
+    private String cppTemplate;
+    private String javascriptTemplate;
+
     private List<TestCaseDto> testCases;
 
     @Data

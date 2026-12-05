@@ -20,6 +20,11 @@ public class ProblemWorkspaceResponse {
     private String constraints;
     private String solutionLanguage;
     private List<SampleTestCaseDto> sampleTestCases;
+    
+    private String javaTemplate;
+    private String pythonTemplate;
+    private String cppTemplate;
+    private String javascriptTemplate;
 
     @Data
     @NoArgsConstructor

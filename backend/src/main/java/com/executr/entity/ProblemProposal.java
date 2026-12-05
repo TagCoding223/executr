@@ -55,4 +55,16 @@ public class ProblemProposal {
     public enum ProposalStatus {
         PENDING, APPROVED, REJECTED
     }
+
+    @Column(columnDefinition = "TEXT")
+    private String javaTemplate;
+
+    @Column(columnDefinition = "TEXT")
+    private String pythonTemplate;
+
+    @Column(columnDefinition = "TEXT")
+    private String cppTemplate;
+
+    @Column(columnDefinition = "TEXT")
+    private String javascriptTemplate;
 }

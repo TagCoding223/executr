@@ -53,4 +53,16 @@ public class Problem {
     public enum Difficulty {
         EASY, MEDIUM, HARD
     }
+
+    @Column(columnDefinition = "TEXT")
+    private String javaTemplate;
+
+    @Column(columnDefinition = "TEXT")
+    private String pythonTemplate;
+
+    @Column(columnDefinition = "TEXT")
+    private String cppTemplate;
+
+    @Column(columnDefinition = "TEXT")
+    private String javascriptTemplate;
 }
