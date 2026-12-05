@@ -2,9 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import MDEditor from '@uiw/react-md-editor';
 import Editor from '@monaco-editor/react';
-import { ArrowLeft, Save, CheckCircle2, XCircle, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Save, CheckCircle2, XCircle, Loader2, Plus, Trash2, Code2 } from 'lucide-react';
 
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
+const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
+
+const DEFAULT_TEMPLATES = {
+  javaTemplate: `import java.util.*;\n\npublic class Solution {\n    // Write your solution method here\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Read input and call solution method\n    }\n}`,
+  pythonTemplate: `import sys\n\n# Write your solution function here\n\ndef main():\n    data = sys.stdin.read().splitlines()\n    # Parse input and call solution function\n\nif __name__ == "__main__":\n    main()`,
+  cppTemplate: `#include <bits/stdc++.h>\nusing namespace std;\n\n// Write your solution function here\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    // Read input and call solution function\n    return 0;\n}`,
+  javascriptTemplate: `const fs = require('fs');\n\n// Write your solution function here\n\nfunction main() {\n    const input = fs.readFileSync(0, 'utf8').trim();\n    // Parse input and call solution function\n}\n\nmain();`
+};
 
 const AdminProposalReview = () => {
   const { id } = useParams();
@@ -12,7 +19,8 @@ const AdminProposalReview = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
-  
+  const [activeTemplateTab, setActiveTemplateTab] = useState('javaTemplate');
+
   const [proposal, setProposal] = useState({
     title: '',
     difficulty: 'EASY',
@@ -20,6 +28,10 @@ const AdminProposalReview = () => {
     constraints: '',
     solutionLanguage: 'java',
     solutionCode: '',
+    javaTemplate: DEFAULT_TEMPLATES.javaTemplate,
+    pythonTemplate: DEFAULT_TEMPLATES.pythonTemplate,
+    cppTemplate: DEFAULT_TEMPLATES.cppTemplate,
+    javascriptTemplate: DEFAULT_TEMPLATES.javascriptTemplate,
     testCases: []
   });
 
@@ -32,19 +44,28 @@ const AdminProposalReview = () => {
   useEffect(() => {
     const fetchProposal = async () => {
       const token = localStorage.getItem('token');
+      const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
       try {
-        const response = await fetch(`${BACKEND_BASE_URL}api/admin/proposals/${id}`, {
+        const response = await fetch(`${baseUrl}api/admin/proposals/${id}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (response.ok) {
           const data = await response.json();
-          // Ensure arrays/nulls are handled safely
+          const normalizedCases = (data.testCases || []).map(tc => ({
+            ...tc,
+            isSample: Boolean(tc.isSample ?? tc.sample ?? false)
+          }));
+
           setProposal({
             ...data,
             constraints: data.constraints || '',
             solutionLanguage: data.solutionLanguage || 'java',
             solutionCode: data.solutionCode || '',
-            testCases: data.testCases || []
+            javaTemplate: data.javaTemplate || DEFAULT_TEMPLATES.javaTemplate,
+            pythonTemplate: data.pythonTemplate || DEFAULT_TEMPLATES.pythonTemplate,
+            cppTemplate: data.cppTemplate || DEFAULT_TEMPLATES.cppTemplate,
+            javascriptTemplate: data.javascriptTemplate || DEFAULT_TEMPLATES.javascriptTemplate,
+            testCases: normalizedCases
           });
         } else {
           alert('Failed to load proposal details.');
@@ -59,19 +80,29 @@ const AdminProposalReview = () => {
     fetchProposal();
   }, [id, navigate]);
 
+  const buildPayload = () => ({
+    ...proposal,
+    testCases: (proposal.testCases || []).map(tc => ({
+      inputData: tc.inputData,
+      expectedOutput: tc.expectedOutput,
+      isSample: Boolean(tc.isSample ?? tc.sample ?? false)
+    }))
+  });
+
   const handleUpdateDB = async () => {
     setIsProcessing(true);
     const token = localStorage.getItem('token');
+    const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
     try {
-      const response = await fetch(`${BACKEND_BASE_URL}api/admin/proposals/${id}`, {
+      const response = await fetch(`${baseUrl}api/admin/proposals/${id}`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(proposal)
+        body: JSON.stringify(buildPayload())
       });
-      if (response.ok) alert("Proposal updated in database successfully!");
+      if (response.ok) alert("Proposal & templates updated in database successfully!");
       else alert("Failed to update proposal.");
     } catch (error) {
       console.error(error);
@@ -83,8 +114,9 @@ const AdminProposalReview = () => {
   const handleAction = async (action) => {
     setIsProcessing(true);
     const token = localStorage.getItem('token');
+    const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
     try {
-      const response = await fetch(`${BACKEND_BASE_URL}api/admin/proposals/${id}/${action}`, {
+      const response = await fetch(`${baseUrl}api/admin/proposals/${id}/${action}`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -106,9 +138,18 @@ const AdminProposalReview = () => {
 
   const handleTestCaseChange = (index, field, value) => {
     const updatedTestCases = [...proposal.testCases];
-    updatedTestCases[index][field] = value;
+    updatedTestCases[index] = { ...updatedTestCases[index], [field]: value };
     setProposal({ ...proposal, testCases: updatedTestCases });
   };
+
+  const templateTabs = [
+    { key: 'javaTemplate', label: 'Java', monacoLang: 'java' },
+    { key: 'pythonTemplate', label: 'Python', monacoLang: 'python' },
+    { key: 'cppTemplate', label: 'C++', monacoLang: 'cpp' },
+    { key: 'javascriptTemplate', label: 'JavaScript', monacoLang: 'javascript' }
+  ];
+
+  const currentTabMeta = templateTabs.find(t => t.key === activeTemplateTab) || templateTabs[0];
 
   if (isLoading) {
     return <div className="min-h-screen flex justify-center items-center"><Loader2 className="animate-spin text-blue-600" size={40} /></div>;
@@ -117,7 +158,7 @@ const AdminProposalReview = () => {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#0B0D14] text-gray-900 dark:text-gray-100 p-8">
       <div className="max-w-5xl mx-auto space-y-6">
-        
+
         {/* Header & Back Button */}
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-4">
@@ -126,21 +167,20 @@ const AdminProposalReview = () => {
             </button>
             <h1 className="text-3xl font-bold">Review Proposal</h1>
           </div>
-          
+
           <div className="flex gap-3">
-            <button 
+            <button
               onClick={handleUpdateDB}
               disabled={isProcessing}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium disabled:opacity-50"
             >
-              <Save size={18} /> Update & Save
+              <Save size={18} /> Update &amp; Save
             </button>
           </div>
         </div>
 
-        {/* Editable Fields Form */}
         <div className="space-y-6">
-          
+
           {/* Title & Difficulty */}
           <div className="bg-white dark:bg-[#12141C] p-6 rounded-xl border border-gray-200 dark:border-gray-800 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -190,10 +230,56 @@ const AdminProposalReview = () => {
             />
           </div>
 
-          {/* Solution Editor */}
+          {/* Admin Starter Templates for Supported Languages */}
+          <div className="bg-white dark:bg-[#12141C] p-6 rounded-xl border border-gray-200 dark:border-gray-800 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Code2 size={18} className="text-blue-500" />
+                <div>
+                  <h3 className="text-lg font-semibold">Starter Templates for Solvers (No Solution Body)</h3>
+                  <p className="text-xs text-gray-500">
+                    Write clean templates for each language with <code>main</code> reading input and calling the solution method—users will see these without the reference solution.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-1.5 bg-gray-100 dark:bg-[#1A1D24] p-1 rounded-lg border border-gray-200 dark:border-gray-700">
+                {templateTabs.map(tab => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveTemplateTab(tab.key)}
+                    className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                      activeTemplateTab === tab.key
+                        ? 'bg-blue-600 text-white'
+                        : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
+              <Editor
+                height="280px"
+                language={currentTabMeta.monacoLang}
+                value={proposal[activeTemplateTab] || ''}
+                onChange={(val) => setProposal({ ...proposal, [activeTemplateTab]: val || '' })}
+                theme={isDark ? 'vs-dark' : 'light'}
+                options={{ minimap: { enabled: false }, fontSize: 14 }}
+              />
+            </div>
+          </div>
+
+          {/* Proposer Reference Solution Editor */}
           <div className="bg-white dark:bg-[#12141C] p-6 rounded-xl border border-gray-200 dark:border-gray-800 space-y-4">
             <div className="flex justify-between items-center">
-              <label className="block text-sm font-medium">Sample/Reference Solution</label>
+              <div>
+                <label className="block text-sm font-medium">Proposer Reference Solution (Internal / Verification)</label>
+                <p className="text-xs text-gray-500">Kept private from solvers; used for reference and verification.</p>
+              </div>
               <select
                 value={proposal.solutionLanguage}
                 onChange={(e) => setProposal({ ...proposal, solutionLanguage: e.target.value })}
@@ -222,18 +308,20 @@ const AdminProposalReview = () => {
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-lg">Test Cases</h3>
               <button
-                onClick={() => setProposal({ ...proposal, testCases: [...proposal.testCases, { inputData: '', expectedOutput: '', sample: false }] })}
+                type="button"
+                onClick={() => setProposal({ ...proposal, testCases: [...proposal.testCases, { inputData: '', expectedOutput: '', isSample: false }] })}
                 className="flex items-center gap-1 text-sm text-blue-600 hover:underline"
               >
                 <Plus size={16} /> Add Test Case
               </button>
             </div>
-            
+
             {proposal.testCases.map((tc, idx) => (
               <div key={idx} className="p-4 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-[#1A1D24] relative">
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-sm font-bold text-gray-500">Test Case {idx + 1}</span>
                   <button
+                    type="button"
                     onClick={() => setProposal({ ...proposal, testCases: proposal.testCases.filter((_, i) => i !== idx) })}
                     className="text-red-500 hover:text-red-700"
                   ><Trash2 size={16} /></button>
@@ -258,14 +346,14 @@ const AdminProposalReview = () => {
                     />
                   </div>
                 </div>
-                <label className="flex items-center gap-2 mt-3">
+                <label className="flex items-center gap-2 mt-3 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={tc.sample}
-                    onChange={(e) => handleTestCaseChange(idx, 'sample', e.target.checked)}
+                    checked={Boolean(tc.isSample)}
+                    onChange={(e) => handleTestCaseChange(idx, 'isSample', e.target.checked)}
                     className="rounded text-blue-600"
                   />
-                  <span className="text-sm">Mark as Sample</span>
+                  <span className="text-sm">Mark as Sample (Visible to users)</span>
                 </label>
               </div>
             ))}
@@ -273,20 +361,20 @@ const AdminProposalReview = () => {
 
           {/* Action Footer */}
           <div className="flex justify-end gap-4 pt-4 pb-12">
-            <button 
+            <button
               disabled={isProcessing}
               onClick={() => handleAction('reject')}
               className="flex items-center gap-2 px-6 py-3 text-red-600 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 rounded-xl font-bold transition-colors"
             >
               <XCircle size={20} /> Reject Proposal
             </button>
-            <button 
+            <button
               disabled={isProcessing}
               onClick={() => handleAction('approve')}
               className="flex items-center gap-2 px-6 py-3 text-white bg-green-600 hover:bg-green-700 rounded-xl font-bold transition-colors shadow-lg"
             >
               {isProcessing ? <Loader2 size={20} className="animate-spin" /> : <CheckCircle2 size={20} />}
-              Approve & Publish to Problems
+              Approve &amp; Publish to Problems
             </button>
           </div>
 
