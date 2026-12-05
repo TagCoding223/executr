@@ -36,4 +36,9 @@ public class ProblemService {
             return problemRepository.findAll(pageable);
         }
     }
+
+    public Problem getProblemById(Long id) {
+        return problemRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Problem not found with id: " + id));
+    }
 }

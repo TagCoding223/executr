@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,5 +29,15 @@ public class ProblemController {
         Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
         Page<Problem> problemsPage = problemService.getPaginatedProblems(search, difficulty, pageable);
         return ResponseEntity.ok(problemsPage);
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Problem> getProblemById(@PathVariable Long id) {
+        try {
+            Problem problem = problemService.getProblemById(id);
+            return ResponseEntity.ok(problem);
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 }
