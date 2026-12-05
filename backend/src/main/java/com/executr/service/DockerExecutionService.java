@@ -1,6 +1,7 @@
 package com.executr.service;
 
 import com.executr.dto.request.CodeExecutionRequest;
+import com.executr.dto.request.ProposalRequestDto;
 import com.executr.dto.response.CodeExecutionResponse;
 import com.executr.dto.response.SolutionValidationResponse;
 import com.executr.entity.TestCase;
@@ -21,17 +22,21 @@ public class DockerExecutionService {
 
     private static final int TIMEOUT_SECONDS = 5;
 
-    private record CaseInput(String input, String expectedOutput) {}
+    private record CaseInput(String input, String expectedOutput) {
+    }
 
     private record ExecResult(boolean timedOut, int exitCode, String stdout, String stderr) {
         String error() {
-            if (timedOut) return "Time Limit Exceeded (TLE)";
-            if (exitCode != 0) return "Runtime Error: " + stderr;
+            if (timedOut)
+                return "Time Limit Exceeded (TLE)";
+            if (exitCode != 0)
+                return "Runtime Error: " + stderr;
             return null;
         }
     }
 
-    public CodeExecutionResponse runCode(String language, String sourceCode, List<CodeExecutionRequest.RunTestCaseDto> testCases) {
+    public CodeExecutionResponse runCode(String language, String sourceCode,
+            List<CodeExecutionRequest.RunTestCaseDto> testCases) {
         List<CaseInput> cases = new ArrayList<>();
         if (testCases != null && !testCases.isEmpty()) {
             for (CodeExecutionRequest.RunTestCaseDto tc : testCases) {
@@ -49,7 +54,8 @@ public class DockerExecutionService {
             String hostPath = tempDir.toAbsolutePath().toString();
 
             if ("java".equals(lang)) {
-                Files.writeString(tempDir.resolve("Solution.java"), sourceCode != null ? sourceCode : "", StandardCharsets.UTF_8);
+                Files.writeString(tempDir.resolve("Solution.java"), sourceCode != null ? sourceCode : "",
+                        StandardCharsets.UTF_8);
                 String compileError = compileJava(hostPath);
                 if (compileError != null) {
                     return new CodeExecutionResponse(null, compileError, List.of());
@@ -62,10 +68,10 @@ public class DockerExecutionService {
                         "-v", hostPath + ":/workspace",
                         "-w", "/workspace",
                         "eclipse-temurin:21-jdk",
-                        "java", "Solution"
-                ));
+                        "java", "Solution"));
             } else if ("python".equals(lang)) {
-                Files.writeString(tempDir.resolve("script.py"), sourceCode != null ? sourceCode : "", StandardCharsets.UTF_8);
+                Files.writeString(tempDir.resolve("script.py"), sourceCode != null ? sourceCode : "",
+                        StandardCharsets.UTF_8);
                 return executeRunCases(cases, () -> List.of(
                         "docker", "run", "--rm", "-i",
                         "--network", "none",
@@ -74,8 +80,7 @@ public class DockerExecutionService {
                         "-v", hostPath + ":/workspace",
                         "-w", "/workspace",
                         "python:3.10-slim",
-                        "python", "script.py"
-                ));
+                        "python", "script.py"));
             }
 
             return new CodeExecutionResponse(null, "Error: Unsupported language: " + language, List.of());
@@ -101,7 +106,8 @@ public class DockerExecutionService {
             String hostPath = tempDir.toAbsolutePath().toString();
 
             if ("java".equals(lang)) {
-                Files.writeString(tempDir.resolve("Solution.java"), sourceCode != null ? sourceCode : "", StandardCharsets.UTF_8);
+                Files.writeString(tempDir.resolve("Solution.java"), sourceCode != null ? sourceCode : "",
+                        StandardCharsets.UTF_8);
                 String compileError = compileJava(hostPath);
                 if (compileError != null) {
                     return SolutionValidationResponse.failure(0, compileError, "", "");
@@ -114,10 +120,10 @@ public class DockerExecutionService {
                         "-v", hostPath + ":/workspace",
                         "-w", "/workspace",
                         "eclipse-temurin:21-jdk",
-                        "java", "Solution"
-                ));
+                        "java", "Solution"));
             } else if ("python".equals(lang)) {
-                Files.writeString(tempDir.resolve("script.py"), sourceCode != null ? sourceCode : "", StandardCharsets.UTF_8);
+                Files.writeString(tempDir.resolve("script.py"), sourceCode != null ? sourceCode : "",
+                        StandardCharsets.UTF_8);
                 return executeSubmitCases(cases, () -> List.of(
                         "docker", "run", "--rm", "-i",
                         "--network", "none",
@@ -126,8 +132,7 @@ public class DockerExecutionService {
                         "-v", hostPath + ":/workspace",
                         "-w", "/workspace",
                         "python:3.10-slim",
-                        "python", "script.py"
-                ));
+                        "python", "script.py"));
             }
 
             return SolutionValidationResponse.failure(0, "Unsupported language: " + language, "", "");
@@ -145,7 +150,8 @@ public class DockerExecutionService {
         List<String> get();
     }
 
-    private CodeExecutionResponse executeRunCases(List<CaseInput> cases, CommandSupplier commandSupplier) throws Exception {
+    private CodeExecutionResponse executeRunCases(List<CaseInput> cases, CommandSupplier commandSupplier)
+            throws Exception {
         List<CodeExecutionResponse.TestCaseResultDto> results = new ArrayList<>();
         StringBuilder combinedOutput = new StringBuilder();
 
@@ -167,7 +173,8 @@ public class DockerExecutionService {
         return new CodeExecutionResponse(combinedOutput.toString().trim(), null, results);
     }
 
-    private SolutionValidationResponse executeSubmitCases(List<CaseInput> cases, CommandSupplier commandSupplier) throws Exception {
+    private SolutionValidationResponse executeSubmitCases(List<CaseInput> cases, CommandSupplier commandSupplier)
+            throws Exception {
         for (int i = 0; i < cases.size(); i++) {
             CaseInput tc = cases.get(i);
             ExecResult exec = runSingleCase(commandSupplier.get(), tc.input());
@@ -187,8 +194,7 @@ public class DockerExecutionService {
                 "-v", hostPath + ":/workspace",
                 "-w", "/workspace",
                 "eclipse-temurin:21-jdk",
-                "javac", "Solution.java"
-        ).start();
+                "javac", "Solution.java").start();
 
         boolean finished = compileProcess.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         if (!finished) {
@@ -219,8 +225,10 @@ public class DockerExecutionService {
             return new ExecResult(true, -1, "", "");
         }
 
-        String stdout = normalizeText(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8)).stripTrailing();
-        String stderr = normalizeText(new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8)).stripTrailing();
+        String stdout = normalizeText(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                .stripTrailing();
+        String stderr = normalizeText(new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8))
+                .stripTrailing();
         return new ExecResult(false, process.exitValue(), stdout, stderr);
     }
 
@@ -234,8 +242,7 @@ public class DockerExecutionService {
                 tc.input(),
                 exec.stdout(),
                 expected,
-                err
-        );
+                err);
     }
 
     private SolutionValidationResponse checkFailure(int index, CaseInput tc, ExecResult exec) {
@@ -244,15 +251,15 @@ public class DockerExecutionService {
             return SolutionValidationResponse.failure(index, "Time Limit Exceeded (TLE)", "", expected);
         }
         if (exec.exitCode() != 0) {
-            return SolutionValidationResponse.failure(index, "Runtime Error:\n" + exec.stderr(), exec.stdout(), expected);
+            return SolutionValidationResponse.failure(index, "Runtime Error:\n" + exec.stderr(), exec.stdout(),
+                    expected);
         }
         if (!exec.stdout().equals(expected)) {
             return SolutionValidationResponse.failure(
                     index,
                     "Wrong Answer on Test Case " + (index + 1),
                     exec.stdout(),
-                    expected
-            );
+                    expected);
         }
         return null;
     }
@@ -269,5 +276,22 @@ public class DockerExecutionService {
             }
         }
         directoryToBeDeleted.delete();
+    }
+
+    public SolutionValidationResponse validateProposalCases(
+            String language,
+            String sourceCode,
+            List<ProposalRequestDto.TestCaseDto> proposalCases) {
+        List<TestCase> mapped = new ArrayList<>();
+        if (proposalCases != null) {
+            for (ProposalRequestDto.TestCaseDto dto : proposalCases) {
+                TestCase tc = new TestCase();
+                tc.setInputData(dto.getInputData());
+                tc.setExpectedOutput(dto.getExpectedOutput());
+                tc.setSample(dto.isSample());
+                mapped.add(tc);
+            }
+        }
+        return submitCode(language, sourceCode, mapped);
     }
 }
