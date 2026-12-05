@@ -21,7 +21,15 @@ public class DockerExecutionService {
 
     private static final int TIMEOUT_SECONDS = 5;
 
-    public record CaseInput(String input, String expectedOutput) {}
+    private record CaseInput(String input, String expectedOutput) {}
+
+    private record ExecResult(boolean timedOut, int exitCode, String stdout, String stderr) {
+        String error() {
+            if (timedOut) return "Time Limit Exceeded (TLE)";
+            if (exitCode != 0) return "Runtime Error: " + stderr;
+            return null;
+        }
+    }
 
     public CodeExecutionResponse runCode(String language, String sourceCode, List<CodeExecutionRequest.RunTestCaseDto> testCases) {
         List<CaseInput> cases = new ArrayList<>();
@@ -46,69 +54,28 @@ public class DockerExecutionService {
                 if (compileError != null) {
                     return new CodeExecutionResponse(null, compileError, List.of());
                 }
-
-                List<CodeExecutionResponse.TestCaseResultDto> results = new ArrayList<>();
-                StringBuilder combinedOutput = new StringBuilder();
-
-                for (int i = 0; i < cases.size(); i++) {
-                    CaseInput tc = cases.get(i);
-                    List<String> runCmd = List.of(
-                            "docker", "run", "--rm", "-i",
-                            "--network", "none",
-                            "--memory", "256m",
-                            "--cpus", "1.0",
-                            "-v", hostPath + ":/workspace",
-                            "-w", "/workspace",
-                            "eclipse-temurin:21-jdk",
-                            "java", "Solution"
-                    );
-                    ExecResult exec = runSingleCase(runCmd, tc.input());
-                    CodeExecutionResponse.TestCaseResultDto dto = buildCaseResult(i + 1, tc, exec);
-                    results.add(dto);
-
-                    combinedOutput.append("Case ").append(i + 1).append(": ")
-                            .append(dto.isPassed() ? "PASSED" : "FAILED").append("\n");
-                    if (exec.error() != null && !exec.error().isEmpty()) {
-                        combinedOutput.append(exec.error()).append("\n");
-                    } else {
-                        combinedOutput.append(dto.getActualOutput()).append("\n");
-                    }
-                }
-
-                return new CodeExecutionResponse(combinedOutput.toString().trim(), null, results);
-
+                return executeRunCases(cases, () -> List.of(
+                        "docker", "run", "--rm", "-i",
+                        "--network", "none",
+                        "--memory", "256m",
+                        "--cpus", "1.0",
+                        "-v", hostPath + ":/workspace",
+                        "-w", "/workspace",
+                        "eclipse-temurin:21-jdk",
+                        "java", "Solution"
+                ));
             } else if ("python".equals(lang)) {
                 Files.writeString(tempDir.resolve("script.py"), sourceCode != null ? sourceCode : "", StandardCharsets.UTF_8);
-
-                List<CodeExecutionResponse.TestCaseResultDto> results = new ArrayList<>();
-                StringBuilder combinedOutput = new StringBuilder();
-
-                for (int i = 0; i < cases.size(); i++) {
-                    CaseInput tc = cases.get(i);
-                    List<String> runCmd = List.of(
-                            "docker", "run", "--rm", "-i",
-                            "--network", "none",
-                            "--memory", "128m",
-                            "--cpus", "1.0",
-                            "-v", hostPath + ":/workspace",
-                            "-w", "/workspace",
-                            "python:3.10-slim",
-                            "python", "script.py"
-                    );
-                    ExecResult exec = runSingleCase(runCmd, tc.input());
-                    CodeExecutionResponse.TestCaseResultDto dto = buildCaseResult(i + 1, tc, exec);
-                    results.add(dto);
-
-                    combinedOutput.append("Case ").append(i + 1).append(": ")
-                            .append(dto.isPassed() ? "PASSED" : "FAILED").append("\n");
-                    if (exec.error() != null && !exec.error().isEmpty()) {
-                        combinedOutput.append(exec.error()).append("\n");
-                    } else {
-                        combinedOutput.append(dto.getActualOutput()).append("\n");
-                    }
-                }
-
-                return new CodeExecutionResponse(combinedOutput.toString().trim(), null, results);
+                return executeRunCases(cases, () -> List.of(
+                        "docker", "run", "--rm", "-i",
+                        "--network", "none",
+                        "--memory", "128m",
+                        "--cpus", "1.0",
+                        "-v", hostPath + ":/workspace",
+                        "-w", "/workspace",
+                        "python:3.10-slim",
+                        "python", "script.py"
+                ));
             }
 
             return new CodeExecutionResponse(null, "Error: Unsupported language: " + language, List.of());
@@ -139,49 +106,28 @@ public class DockerExecutionService {
                 if (compileError != null) {
                     return SolutionValidationResponse.failure(0, compileError, "", "");
                 }
-
-                for (int i = 0; i < cases.size(); i++) {
-                    CaseInput tc = cases.get(i);
-                    List<String> runCmd = List.of(
-                            "docker", "run", "--rm", "-i",
-                            "--network", "none",
-                            "--memory", "256m",
-                            "--cpus", "1.0",
-                            "-v", hostPath + ":/workspace",
-                            "-w", "/workspace",
-                            "eclipse-temurin:21-jdk",
-                            "java", "Solution"
-                    );
-                    ExecResult exec = runSingleCase(runCmd, tc.input());
-                    SolutionValidationResponse failure = checkFailure(i, tc, exec);
-                    if (failure != null) {
-                        return failure; // Stop immediately on first failure
-                    }
-                }
-                return SolutionValidationResponse.success();
-
+                return executeSubmitCases(cases, () -> List.of(
+                        "docker", "run", "--rm", "-i",
+                        "--network", "none",
+                        "--memory", "256m",
+                        "--cpus", "1.0",
+                        "-v", hostPath + ":/workspace",
+                        "-w", "/workspace",
+                        "eclipse-temurin:21-jdk",
+                        "java", "Solution"
+                ));
             } else if ("python".equals(lang)) {
                 Files.writeString(tempDir.resolve("script.py"), sourceCode != null ? sourceCode : "", StandardCharsets.UTF_8);
-
-                for (int i = 0; i < cases.size(); i++) {
-                    CaseInput tc = cases.get(i);
-                    List<String> runCmd = List.of(
-                            "docker", "run", "--rm", "-i",
-                            "--network", "none",
-                            "--memory", "128m",
-                            "--cpus", "1.0",
-                            "-v", hostPath + ":/workspace",
-                            "-w", "/workspace",
-                            "python:3.10-slim",
-                            "python", "script.py"
-                    );
-                    ExecResult exec = runSingleCase(runCmd, tc.input());
-                    SolutionValidationResponse failure = checkFailure(i, tc, exec);
-                    if (failure != null) {
-                        return failure; // Stop immediately on first failure
-                    }
-                }
-                return SolutionValidationResponse.success();
+                return executeSubmitCases(cases, () -> List.of(
+                        "docker", "run", "--rm", "-i",
+                        "--network", "none",
+                        "--memory", "128m",
+                        "--cpus", "1.0",
+                        "-v", hostPath + ":/workspace",
+                        "-w", "/workspace",
+                        "python:3.10-slim",
+                        "python", "script.py"
+                ));
             }
 
             return SolutionValidationResponse.failure(0, "Unsupported language: " + language, "", "");
@@ -192,6 +138,45 @@ public class DockerExecutionService {
                 deleteDirectory(tempDir.toFile());
             }
         }
+    }
+
+    @FunctionalInterface
+    private interface CommandSupplier {
+        List<String> get();
+    }
+
+    private CodeExecutionResponse executeRunCases(List<CaseInput> cases, CommandSupplier commandSupplier) throws Exception {
+        List<CodeExecutionResponse.TestCaseResultDto> results = new ArrayList<>();
+        StringBuilder combinedOutput = new StringBuilder();
+
+        for (int i = 0; i < cases.size(); i++) {
+            CaseInput tc = cases.get(i);
+            ExecResult exec = runSingleCase(commandSupplier.get(), tc.input());
+            CodeExecutionResponse.TestCaseResultDto dto = buildCaseResult(i + 1, tc, exec);
+            results.add(dto);
+
+            combinedOutput.append("Case ").append(i + 1).append(": ")
+                    .append(dto.isPassed() ? "PASSED" : "FAILED").append("\n");
+            if (exec.error() != null && !exec.error().isEmpty()) {
+                combinedOutput.append(exec.error()).append("\n");
+            } else {
+                combinedOutput.append(dto.getActualOutput()).append("\n");
+            }
+        }
+
+        return new CodeExecutionResponse(combinedOutput.toString().trim(), null, results);
+    }
+
+    private SolutionValidationResponse executeSubmitCases(List<CaseInput> cases, CommandSupplier commandSupplier) throws Exception {
+        for (int i = 0; i < cases.size(); i++) {
+            CaseInput tc = cases.get(i);
+            ExecResult exec = runSingleCase(commandSupplier.get(), tc.input());
+            SolutionValidationResponse failure = checkFailure(i, tc, exec);
+            if (failure != null) {
+                return failure;
+            }
+        }
+        return SolutionValidationResponse.success();
     }
 
     private String compileJava(String hostPath) throws Exception {
@@ -215,14 +200,6 @@ public class DockerExecutionService {
             return "Error: Compilation Failed\n" + normalizeText(err).trim();
         }
         return null;
-    }
-
-    private record ExecResult(boolean timedOut, int exitCode, String stdout, String stderr) {
-        String error() {
-            if (timedOut) return "Time Limit Exceeded (TLE)";
-            if (exitCode != 0) return "Runtime Error: " + stderr;
-            return null;
-        }
     }
 
     private ExecResult runSingleCase(List<String> command, String stdinData) throws Exception {
