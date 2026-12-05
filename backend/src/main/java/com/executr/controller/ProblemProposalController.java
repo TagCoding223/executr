@@ -23,7 +23,7 @@ public class ProblemProposalController {
     private final RateLimitingService rateLimitingService;
     private final ProblemProposalService problemProposalService;
     @Value("${app.proposal.max-limit}")
-    private int MAX_PROPOSALS_PER_DAY;
+    private String MAX_PROPOSALS_PER_DAY;
 
     @PostMapping("/propose")
     public ResponseEntity<?> submitProposal(@RequestBody ProposalRequestDto requestDto, HttpServletRequest request) {

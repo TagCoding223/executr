@@ -20,7 +20,7 @@ public class RateLimitingService {
     private final IpRateLimitRepository ipRateLimitRepository;
 
     @Value("${app.proposal.max-limit}")
-    private int MAX_PROPOSALS_PER_DAY;
+    private String MAX_PROPOSALS_PER_DAY;
 
     public String extractClientIp(HttpServletRequest request) {
         String ipAddress = request.getHeader("X-Forwarded-For");
@@ -36,7 +36,7 @@ public class RateLimitingService {
     public boolean isAllowedToSubmit(String clientIp) {
         LocalDateTime twentyFourHoursAgo = LocalDateTime.now().minusHours(24);
         long recentSubmissions = ipRateLimitRepository.countByClientIpAndCreatedAtAfter(clientIp, twentyFourHoursAgo);
-        return recentSubmissions < MAX_PROPOSALS_PER_DAY;
+        return recentSubmissions < Integer.parseInt(MAX_PROPOSALS_PER_DAY);
     }
 
     public void recordSubmission(String clientIp, String endpoint) {
