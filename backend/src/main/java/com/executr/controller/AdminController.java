@@ -40,41 +40,38 @@ public class AdminController {
     }
 
     @PostMapping("/proposals/{id}/approve")
-    public ResponseEntity<?> approveProposal(@PathVariable Long id) {
-        adminService.approveProposal(id);
+    public ResponseEntity<?> approveProposal(@PathVariable Long id, @RequestBody(required = true) ProposalRequestDto requestDto) {
+        adminService.approveProposal(id, requestDto);
         return ResponseEntity.ok(Map.of("message", "Problem approved and published successfully."));
     }
 
     @PostMapping("/proposals/{id}/reject")
-    public ResponseEntity<?> rejectProposal(@PathVariable Long id, @RequestBody RejectRequest request) {
-        adminService.rejectProposal(id, request.getFeedback());
+    public ResponseEntity<?> rejectProposal(
+            @PathVariable Long id,
+            @RequestBody(required = true) RejectRequest request) {
+        String feedback = request != null ? request.getFeedback() : null;
+        adminService.rejectProposal(id, feedback);
         return ResponseEntity.ok(Map.of("message", "Problem proposal rejected."));
     }
 
     // TODO: Review i think this endpoint should be on ProblemProposalController
     // (think like secure route)
     @PutMapping("/proposals/{id}")
-    public ResponseEntity<?> updateProposal(@PathVariable Long id, @RequestBody ProposalRequestDto requestDto) {
-        try {
-            problemProposalService.updateProposal(id, requestDto);
-            return ResponseEntity.ok().body("Proposal updated successfully");
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Failed to update proposal: " + e.getMessage());
-        }
+    public ResponseEntity<?> updateProposal(
+            @PathVariable Long id,
+            @RequestBody ProposalRequestDto requestDto) {
+        problemProposalService.updateProposal(id, requestDto);
+        return ResponseEntity.ok(Map.of("message", "Proposal updated successfully."));
     }
 
     @GetMapping("/proposals/{id}")
     public ResponseEntity<ProblemProposal> getProposalById(@PathVariable Long id) {
-        try {
-            return ResponseEntity.ok(adminService.getProposalById(id));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(adminService.getProposalById(id));
     }
 
     @DeleteMapping("/proposals/{id}")
     public ResponseEntity<?> deleteProposal(@PathVariable Long id) {
         adminService.deleteProposal(id);
-        return ResponseEntity.ok("Proposal deleted successfully.");
+        return ResponseEntity.ok(Map.of("message", "Proposal deleted successfully."));
     }
 }

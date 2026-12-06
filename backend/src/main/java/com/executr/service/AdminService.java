@@ -7,9 +7,13 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.executr.dto.request.ProposalRequestDto;
 import com.executr.entity.Problem;
 import com.executr.entity.ProblemProposal;
+import com.executr.entity.ProposalTestCase;
 import com.executr.entity.TestCase;
+import com.executr.exception.InvalidProposalStateException;
+import com.executr.exception.ResourceNotFoundException;
 import com.executr.repository.ProblemProposalRepository;
 import com.executr.repository.ProblemRepository;
 import com.executr.repository.TestCaseRepository;
@@ -38,15 +42,22 @@ public class AdminService {
     }
 
     @Transactional
-    public void approveProposal(Long proposalId) {
+    public void approveProposal(Long proposalId, ProposalRequestDto updatedData) {
         ProblemProposal proposal = proposalRepository.findById(proposalId)
-                .orElseThrow(() -> new RuntimeException("Proposal not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
 
         if (proposal.getStatus() != ProblemProposal.ProposalStatus.PENDING) {
-            throw new IllegalStateException("Proposal is not in a pending state.");
+            throw new InvalidProposalStateException(
+                    "Proposal is already " + proposal.getStatus().name().toLowerCase() + " and cannot be approved."
+            );
         }
 
-        // 1. Create and populate the Live Problem with complete details
+        // Apply latest edits & language templates if sent during approval
+        if (updatedData != null) {
+            applyProposalEdits(proposal, updatedData);
+        }
+
+        // 1. Create and populate the Live Problem with complete details & templates
         Problem liveProblem = new Problem();
         liveProblem.setTitle(proposal.getTitle());
         liveProblem.setSlug(proposal.getSlug());
@@ -80,23 +91,72 @@ public class AdminService {
     @Transactional
     public void rejectProposal(Long proposalId, String feedback) {
         ProblemProposal proposal = proposalRepository.findById(proposalId)
-                .orElseThrow(() -> new RuntimeException("Proposal not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
+
+        if (proposal.getStatus() != ProblemProposal.ProposalStatus.PENDING) {
+            throw new InvalidProposalStateException(
+                    "Proposal is already " + proposal.getStatus().name().toLowerCase() + " and cannot be rejected."
+            );
+        }
+
+        String normalizedFeedback = (feedback == null || feedback.isBlank())
+                ? "Does not meet platform guidelines."
+                : feedback.trim();
 
         proposal.setStatus(ProblemProposal.ProposalStatus.REJECTED);
-        proposal.setAdminFeedback(feedback);
+        proposal.setAdminFeedback(normalizedFeedback);
         proposalRepository.save(proposal);
     }
 
     public ProblemProposal getProposalById(Long proposalId) {
         return proposalRepository.findById(proposalId)
-                .orElseThrow(() -> new RuntimeException("Proposal not found with id: " + proposalId));
+                .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
     }
 
     @Transactional
     public void deleteProposal(Long proposalId) {
         if (!proposalRepository.existsById(proposalId)) {
-            throw new RuntimeException("Proposal not found with id: " + proposalId);
+            throw new ResourceNotFoundException("Proposal not found with id: " + proposalId);
         }
         proposalRepository.deleteById(proposalId);
+    }
+
+    private void applyProposalEdits(ProblemProposal proposal, ProposalRequestDto dto) {
+        if (dto.getTitle() != null && !dto.getTitle().isBlank()) {
+            proposal.setTitle(dto.getTitle());
+            proposal.setSlug(dto.getTitle().toLowerCase().replaceAll("[^a-z0-9]+", "-"));
+        }
+        if (dto.getDifficulty() != null) {
+            proposal.setDifficulty(dto.getDifficulty());
+        }
+        if (dto.getDescriptionMarkdown() != null) {
+            proposal.setDescriptionMarkdown(dto.getDescriptionMarkdown());
+        }
+        if (dto.getConstraints() != null) {
+            proposal.setConstraints(dto.getConstraints());
+        }
+        if (dto.getSolutionLanguage() != null) {
+            proposal.setSolutionLanguage(dto.getSolutionLanguage());
+        }
+        if (dto.getSolutionCode() != null) {
+            proposal.setSolutionCode(dto.getSolutionCode());
+        }
+        proposal.setJavaTemplate(dto.getJavaTemplate());
+        proposal.setPythonTemplate(dto.getPythonTemplate());
+        proposal.setCppTemplate(dto.getCppTemplate());
+        proposal.setJavascriptTemplate(dto.getJavascriptTemplate());
+
+        if (dto.getTestCases() != null) {
+            proposal.getTestCases().clear();
+            List<ProposalTestCase> mappedCases = dto.getTestCases().stream().map(tcDto -> {
+                ProposalTestCase tc = new ProposalTestCase();
+                tc.setInputData(tcDto.getInputData());
+                tc.setExpectedOutput(tcDto.getExpectedOutput());
+                tc.setSample(tcDto.isSample());
+                tc.setProposal(proposal);
+                return tc;
+            }).collect(Collectors.toList());
+            proposal.getTestCases().addAll(mappedCases);
+        }
     }
 }

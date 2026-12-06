@@ -71,11 +71,11 @@ The sum of nums[0] and nums[1] is 3 + 3 = 6, which equals the target. Therefore,
 
 **Constraints:**
 
-2 <= nums.length <= 104
+2 <= nums.length <= 10^4
 
--109 <= nums[i] <= 109
+-10^9 <= nums[i] <= 10^9
 
--109 <= target <= 109
+-10^9 <= target <= 10^9
 
 *Only one valid answer exists.*
  
