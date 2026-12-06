@@ -5,7 +5,7 @@ import './index.css'
 import App from './App.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import { NotificationProvider } from './components/NotificationProvider';
+import { NotificationProvider } from './components/shared/NotificationProvider.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -4,7 +4,7 @@ import MDEditor from '@uiw/react-md-editor';
 import Editor from '@monaco-editor/react';
 import TopLoadingBar from '../components/shared/TopLoadingBar';
 import { ArrowLeft, Save, CheckCircle2, XCircle, Loader2, Plus, Trash2, Code2 } from 'lucide-react';
-import { useNotification } from '../components/NotificationProvider';
+import { useNotification } from '../components/shared/NotificationProvider';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
 
