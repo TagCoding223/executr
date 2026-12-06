@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import MDEditor from '@uiw/react-md-editor';
 import Editor from '@monaco-editor/react';
 import TopLoadingBar from '../components/shared/TopLoadingBar';
-import { ArrowLeft, Save, CheckCircle2, XCircle, Loader2, Plus, Trash2, Code2 } from 'lucide-react';
+import { ArrowLeft, Save, CheckCircle2, XCircle, Plus, Trash2, Code2 } from 'lucide-react';
 import { useNotification } from '../components/shared/NotificationProvider';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
@@ -44,12 +44,28 @@ const AdminProposalReview = () => {
     return () => observer.disconnect();
   }, []);
 
+  const getBaseUrl = () =>
+    BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
+
+  const extractErrorMessage = async (response, fallback) => {
+    try {
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await response.json();
+        return data.message || data.error || fallback;
+      }
+      const text = await response.text();
+      return text || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
   useEffect(() => {
     const fetchProposal = async () => {
       const token = localStorage.getItem('token');
-      const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
       try {
-        const response = await fetch(`${baseUrl}api/admin/proposals/${id}`, {
+        const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (response.ok) {
@@ -71,20 +87,31 @@ const AdminProposalReview = () => {
             testCases: normalizedCases
           });
         } else {
-          notify('Failed to load proposal details.','alert');
+          const msg = await extractErrorMessage(response, 'Failed to load proposal details.');
+          notify(msg, 'alert', 5000);
           navigate('/admin');
         }
       } catch (error) {
-        console.error("Error fetching proposal:", error);
+        console.error('Error fetching proposal:', error);
+        notify('Network error while loading proposal details.', 'alert', 5000);
       } finally {
         setIsLoading(false);
       }
     };
     fetchProposal();
-  }, [id, navigate]);
+  }, [id, navigate, notify]);
 
   const buildPayload = () => ({
-    ...proposal,
+    title: proposal.title,
+    difficulty: proposal.difficulty,
+    descriptionMarkdown: proposal.descriptionMarkdown,
+    constraints: proposal.constraints,
+    solutionLanguage: proposal.solutionLanguage,
+    solutionCode: proposal.solutionCode,
+    javaTemplate: proposal.javaTemplate,
+    pythonTemplate: proposal.pythonTemplate,
+    cppTemplate: proposal.cppTemplate,
+    javascriptTemplate: proposal.javascriptTemplate,
     testCases: (proposal.testCases || []).map(tc => ({
       inputData: tc.inputData,
       expectedOutput: tc.expectedOutput,
@@ -95,9 +122,8 @@ const AdminProposalReview = () => {
   const handleUpdateDB = async () => {
     setIsProcessing(true);
     const token = localStorage.getItem('token');
-    const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
     try {
-      const response = await fetch(`${baseUrl}api/admin/proposals/${id}`, {
+      const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -105,35 +131,97 @@ const AdminProposalReview = () => {
         },
         body: JSON.stringify(buildPayload())
       });
-      if (response.ok) alert("Proposal & templates updated in database successfully!");
-      else notify("Failed to update proposal.",'alert');
+      if (response.ok) {
+        notify('Proposal & language templates updated in database successfully.', 'success', 4000);
+      } else {
+        const msg = await extractErrorMessage(response, 'Failed to update proposal.');
+        notify(msg, 'alert', 5500);
+      }
     } catch (error) {
-      console.error(error);
+      console.error('Error updating proposal:', error);
+      notify('Network error while updating proposal.', 'alert', 5000);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const handleAction = async (action) => {
+  const handleApproveProposal = async () => {
     setIsProcessing(true);
     const token = localStorage.getItem('token');
-    const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
     try {
-      const response = await fetch(`${baseUrl}api/admin/proposals/${id}/${action}`, {
+      const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}/approve`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: action === 'reject' ? JSON.stringify({ feedback: "Does not meet platform guidelines." }) : null
+        body: JSON.stringify(buildPayload())
       });
       if (response.ok) {
+        notify('Proposal & language templates approved and published to problems.', 'success', 4000);
         navigate('/admin');
       } else {
-        notify(`Failed to ${action} proposal.`,'alert')
+        const msg = await extractErrorMessage(response, 'Failed to approve proposal.');
+        notify(msg, 'alert', 5500);
       }
     } catch (error) {
-      console.error(error);
+      console.error('Error approving proposal:', error);
+      notify('Network error while approving proposal.', 'alert', 5000);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleRejectProposal = async () => {
+    setIsProcessing(true);
+    const token = localStorage.getItem('token');
+    try {
+      const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}/reject`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ feedback: 'Does not meet platform guidelines.' })
+      });
+      if (response.ok) {
+        notify('Proposal rejected.', 'info', 4000);
+        navigate('/admin');
+      } else {
+        const msg = await extractErrorMessage(response, 'Failed to reject proposal.');
+        notify(msg, 'alert', 5500);
+      }
+    } catch (error) {
+      console.error('Error rejecting proposal:', error);
+      notify('Network error while rejecting proposal.', 'alert', 5000);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleDeleteProposal = async () => {
+    const confirmed = window.confirm('Are you sure you want to permanently delete this proposal?');
+    if (!confirmed) return;
+
+    setIsProcessing(true);
+    const token = localStorage.getItem('token');
+    try {
+      const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (response.ok) {
+        notify('Proposal deleted successfully.', 'success', 4000);
+        navigate('/admin');
+      } else {
+        const msg = await extractErrorMessage(response, 'Failed to delete proposal.');
+        notify(msg, 'alert', 6000);
+      }
+    } catch (error) {
+      console.error('Error deleting proposal:', error);
+      notify('Network error while deleting proposal.', 'alert', 5000);
     } finally {
       setIsProcessing(false);
     }
@@ -157,33 +245,6 @@ const AdminProposalReview = () => {
   if (isLoading) {
     return <TopLoadingBar />;
   }
-
-  const handleDeleteProposal = async () => {
-    const confirmed = window.confirm('Are you sure you want to permanently delete this proposal?');
-    if (!confirmed) return;
-
-    setIsProcessing(true);
-    const token = localStorage.getItem('token');
-    const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
-    try {
-      const response = await fetch(`${baseUrl}api/admin/proposals/${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      if (response.ok) {
-        navigate('/admin');
-      } else {
-        notify('Failed to delete proposal.', 'alert', 6000)
-      }
-    } catch (error) {
-      console.error('Error deleting proposal:', error);
-      notify('Error deleting proposal.', 'alert')
-    } finally {
-      setIsProcessing(false);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#0B0D14] text-gray-900 dark:text-gray-100 p-8">
@@ -216,7 +277,6 @@ const AdminProposalReview = () => {
               <Save size={18} /> Update &amp; Save
             </button>
           </div>
-
         </div>
 
         <div className="space-y-6">
@@ -401,18 +461,20 @@ const AdminProposalReview = () => {
           {/* Action Footer */}
           <div className="flex justify-end gap-4 pt-4 pb-12">
             <button
+              type="button"
               disabled={isProcessing}
-              onClick={() => handleAction('reject')}
-              className="flex items-center gap-2 px-6 py-3 text-red-600 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 rounded-xl font-bold transition-colors"
+              onClick={handleRejectProposal}
+              className="flex items-center gap-2 px-6 py-3 text-red-600 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 rounded-xl font-bold transition-colors disabled:opacity-50"
             >
               <XCircle size={20} /> Reject Proposal
             </button>
             <button
+              type="button"
               disabled={isProcessing}
-              onClick={() => handleAction('approve')}
-              className="flex items-center gap-2 px-6 py-3 text-white bg-green-600 hover:bg-green-700 rounded-xl font-bold transition-colors shadow-lg"
+              onClick={handleApproveProposal}
+              className="flex items-center gap-2 px-6 py-3 text-white bg-green-600 hover:bg-green-700 rounded-xl font-bold transition-colors shadow-lg disabled:opacity-50"
             >
-              {isProcessing ? <Loader2 size={20} className="animate-spin" /> : <CheckCircle2 size={20} />}
+              <CheckCircle2 size={20} />
               Approve &amp; Publish to Problems
             </button>
           </div>
