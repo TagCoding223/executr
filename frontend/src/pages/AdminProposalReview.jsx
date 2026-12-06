@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import MDEditor from '@uiw/react-md-editor';
 import Editor from '@monaco-editor/react';
+import TopLoadingBar from '../components/shared/TopLoadingBar';
 import { ArrowLeft, Save, CheckCircle2, XCircle, Loader2, Plus, Trash2, Code2 } from 'lucide-react';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
@@ -152,8 +153,35 @@ const AdminProposalReview = () => {
   const currentTabMeta = templateTabs.find(t => t.key === activeTemplateTab) || templateTabs[0];
 
   if (isLoading) {
-    return <div className="min-h-screen flex justify-center items-center"><Loader2 className="animate-spin text-blue-600" size={40} /></div>;
+    return <TopLoadingBar />;
   }
+
+  const handleDeleteProposal = async () => {
+    const confirmed = window.confirm('Are you sure you want to permanently delete this proposal?');
+    if (!confirmed) return;
+
+    setIsProcessing(true);
+    const token = localStorage.getItem('token');
+    const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
+    try {
+      const response = await fetch(`${baseUrl}api/admin/proposals/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (response.ok) {
+        navigate('/admin');
+      } else {
+        alert('Failed to delete proposal.');
+      }
+    } catch (error) {
+      console.error('Error deleting proposal:', error);
+      alert('Error deleting proposal.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#0B0D14] text-gray-900 dark:text-gray-100 p-8">
@@ -170,13 +198,23 @@ const AdminProposalReview = () => {
 
           <div className="flex gap-3">
             <button
+              type="button"
+              onClick={handleDeleteProposal}
+              disabled={isProcessing}
+              className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium disabled:opacity-50 transition-colors"
+            >
+              <Trash2 size={18} /> Delete
+            </button>
+            <button
+              type="button"
               onClick={handleUpdateDB}
               disabled={isProcessing}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium disabled:opacity-50"
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium disabled:opacity-50 transition-colors"
             >
               <Save size={18} /> Update &amp; Save
             </button>
           </div>
+
         </div>
 
         <div className="space-y-6">
@@ -249,11 +287,10 @@ const AdminProposalReview = () => {
                     key={tab.key}
                     type="button"
                     onClick={() => setActiveTemplateTab(tab.key)}
-                    className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
-                      activeTemplateTab === tab.key
-                        ? 'bg-blue-600 text-white'
-                        : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800'
-                    }`}
+                    className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${activeTemplateTab === tab.key
+                      ? 'bg-blue-600 text-white'
+                      : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800'
+                      }`}
                   >
                     {tab.label}
                   </button>
