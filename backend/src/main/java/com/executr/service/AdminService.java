@@ -54,7 +54,7 @@ public class AdminService {
         liveProblem.setDescription(proposal.getDescriptionMarkdown());
         liveProblem.setConstraints(proposal.getConstraints());
         liveProblem.setSolutionLanguage(proposal.getSolutionLanguage());
-        liveProblem.setSolutionCode(proposal.getSolutionCode());       
+        liveProblem.setSolutionCode(proposal.getSolutionCode());
         liveProblem.setJavaTemplate(proposal.getJavaTemplate());
         liveProblem.setPythonTemplate(proposal.getPythonTemplate());
         liveProblem.setCppTemplate(proposal.getCppTemplate());
@@ -90,5 +90,13 @@ public class AdminService {
     public ProblemProposal getProposalById(Long proposalId) {
         return proposalRepository.findById(proposalId)
                 .orElseThrow(() -> new RuntimeException("Proposal not found with id: " + proposalId));
+    }
+
+    @Transactional
+    public void deleteProposal(Long proposalId) {
+        if (!proposalRepository.existsById(proposalId)) {
+            throw new RuntimeException("Proposal not found with id: " + proposalId);
+        }
+        proposalRepository.deleteById(proposalId);
     }
 }

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,7 +51,8 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("message", "Problem proposal rejected."));
     }
 
-    // TODO: Review i think this endpoint should be on ProblemProposalController (think like secure route)
+    // TODO: Review i think this endpoint should be on ProblemProposalController
+    // (think like secure route)
     @PutMapping("/proposals/{id}")
     public ResponseEntity<?> updateProposal(@PathVariable Long id, @RequestBody ProposalRequestDto requestDto) {
         try {
@@ -69,5 +71,10 @@ public class AdminController {
             return ResponseEntity.notFound().build();
         }
     }
-}
 
+    @DeleteMapping("/proposals/{id}")
+    public ResponseEntity<?> deleteProposal(@PathVariable Long id) {
+        adminService.deleteProposal(id);
+        return ResponseEntity.ok("Proposal deleted successfully.");
+    }
+}
