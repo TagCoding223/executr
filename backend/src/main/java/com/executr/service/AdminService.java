@@ -54,7 +54,11 @@ public class AdminService {
         liveProblem.setDescription(proposal.getDescriptionMarkdown());
         liveProblem.setConstraints(proposal.getConstraints());
         liveProblem.setSolutionLanguage(proposal.getSolutionLanguage());
-        liveProblem.setSolutionCode(proposal.getSolutionCode());
+        liveProblem.setSolutionCode(proposal.getSolutionCode());       
+        liveProblem.setJavaTemplate(proposal.getJavaTemplate());
+        liveProblem.setPythonTemplate(proposal.getPythonTemplate());
+        liveProblem.setCppTemplate(proposal.getCppTemplate());
+        liveProblem.setJavascriptTemplate(proposal.getJavascriptTemplate());
         problemRepository.save(liveProblem);
 
         // 2. Migrate Test Cases
