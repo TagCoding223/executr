@@ -1,7 +1,7 @@
 package com.executr.controller;
 
 import com.executr.dto.response.ProblemWorkspaceResponse;
-import com.executr.entity.Problem;
+import com.executr.repository.projection.ProblemSummaryProjection;
 import com.executr.service.ProblemService;
 import lombok.RequiredArgsConstructor;
 
@@ -25,13 +25,15 @@ public class ProblemController {
     private final ProblemService problemService;
 
     @GetMapping
-    public ResponseEntity<Page<Problem>> getProblems(
+    public ResponseEntity<Page<ProblemSummaryProjection>> getProblems(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) @Nonnull String search,
-            @RequestParam(required = false) @Nonnull String difficulty) {
-        Pageable pageable = PageRequest.of(Math.max(0, page - 1), size);
-        Page<Problem> problemsPage = problemService.getPaginatedProblems(search, difficulty, pageable);
+            @RequestParam(required = false, defaultValue = "") @Nonnull String search,
+            @RequestParam(required = false, defaultValue = "ALL") @Nonnull String difficulty) {
+        int safePage = Math.max(0, page - 1);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+        Page<ProblemSummaryProjection> problemsPage = problemService.getPaginatedProblems(search, difficulty, pageable);
         return ResponseEntity.ok(problemsPage);
     }
 

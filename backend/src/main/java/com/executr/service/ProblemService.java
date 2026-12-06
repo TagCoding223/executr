@@ -5,6 +5,7 @@ import com.executr.entity.Problem;
 import com.executr.entity.TestCase;
 import com.executr.repository.ProblemRepository;
 import com.executr.repository.TestCaseRepository;
+import com.executr.repository.projection.ProblemSummaryProjection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,27 +23,28 @@ public class ProblemService {
     private final ProblemRepository problemRepository;
     private final TestCaseRepository testCaseRepository;
 
-    public Page<Problem> getPaginatedProblems(@Nonnull String search, @Nonnull String difficulty, Pageable pageable) {
+    @Transactional(readOnly = true)
+    public Page<ProblemSummaryProjection> getPaginatedProblems(@Nonnull String search, @Nonnull String difficulty, Pageable pageable) {
         boolean hasSearch = search != null && !search.trim().isEmpty();
         boolean hasDifficulty = difficulty != null && !difficulty.trim().isEmpty() && !difficulty.equalsIgnoreCase("ALL");
 
         Problem.Difficulty diffEnum = null;
         if (hasDifficulty) {
             try {
-                diffEnum = Problem.Difficulty.valueOf(difficulty.toUpperCase());
+                diffEnum = Problem.Difficulty.valueOf(difficulty.trim().toUpperCase());
             } catch (IllegalArgumentException e) {
                 hasDifficulty = false;
             }
         }
 
         if (hasSearch && hasDifficulty) {
-            return problemRepository.findByTitleContainingIgnoreCaseAndDifficulty(search.trim(), diffEnum, pageable);
+            return problemRepository.findSummariesByTitleContainingIgnoreCaseAndDifficulty(search.trim(), diffEnum, pageable);
         } else if (hasSearch) {
-            return problemRepository.findByTitleContainingIgnoreCase(search.trim(), pageable);
+            return problemRepository.findSummariesByTitleContainingIgnoreCase(search.trim(), pageable);
         } else if (hasDifficulty) {
-            return problemRepository.findByDifficulty(diffEnum, pageable);
+            return problemRepository.findSummariesByDifficulty(diffEnum, pageable);
         } else {
-            return problemRepository.findAll(pageable);
+            return problemRepository.findAllSummaries(pageable);
         }
     }
 
@@ -82,7 +84,6 @@ public class ProblemService {
 
     @Transactional(readOnly = true)
     public List<TestCase> getAllTestCasesForSubmission(Long problemId) {
-        // Ensure problem exists
         getProblemById(problemId);
         return testCaseRepository.findByProblemId(problemId);
     }
