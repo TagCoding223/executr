@@ -26,16 +26,22 @@ public class ProblemProposalController {
     private final RateLimitingService rateLimitingService;
     private final ProblemProposalService problemProposalService;
 
-    @Value("${app.proposal.max-limit}")
-    private String MAX_PROPOSALS_PER_DAY;
+    @Value("${app.proposal.max-limit:3}")
+    private String maxProposalsPerDay;
 
     @PostMapping("/propose")
     public ResponseEntity<?> submitProposal(@RequestBody ProposalRequestDto requestDto, HttpServletRequest request) {
         String clientIp = rateLimitingService.extractClientIp(request);
 
+        int limit = 3;
+        try {
+            limit = Integer.parseInt(maxProposalsPerDay.trim());
+        } catch (Exception ignored) {
+        }
+
         if (!rateLimitingService.isAllowedToSubmit(clientIp)) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .body("Rate limit exceeded: You can only submit " + MAX_PROPOSALS_PER_DAY + " proposals per 24 hours.");
+                    .body("Rate limit exceeded: You can only submit " + limit + " proposals per 24 hours.");
         }
 
         try {
@@ -46,8 +52,7 @@ public class ProblemProposalController {
                     "message", ex.getMessage(),
                     "failedCaseNumber", ex.getFailedCaseNumber(),
                     "actualOutput", ex.getActualOutput() != null ? ex.getActualOutput() : "",
-                    "expectedOutput", ex.getExpectedOutput() != null ? ex.getExpectedOutput() : ""
-            ));
+                    "expectedOutput", ex.getExpectedOutput() != null ? ex.getExpectedOutput() : ""));
         }
     }
 }
