@@ -5,11 +5,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import com.executr.dto.request.ProposalRequestDto;
 import com.executr.entity.Problem;
 import com.executr.entity.ProblemProposal;
+import com.executr.entity.ProblemProposal.ProposalStatus;
 import com.executr.entity.ProposalTestCase;
 import com.executr.entity.TestCase;
 import com.executr.exception.InvalidProposalStateException;
@@ -17,6 +21,7 @@ import com.executr.exception.ResourceNotFoundException;
 import com.executr.repository.ProblemProposalRepository;
 import com.executr.repository.ProblemRepository;
 import com.executr.repository.TestCaseRepository;
+import com.executr.repository.projection.ProposalSummaryProjection;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -31,14 +36,23 @@ public class AdminService {
 
     public Map<String, Long> getDashboardStats() {
         Map<String, Long> stats = new HashMap<>();
-        stats.put("pending", proposalRepository.countByStatus(ProblemProposal.ProposalStatus.PENDING));
-        stats.put("approved", proposalRepository.countByStatus(ProblemProposal.ProposalStatus.APPROVED));
-        stats.put("rejected", proposalRepository.countByStatus(ProblemProposal.ProposalStatus.REJECTED));
+        stats.put("pending", proposalRepository.countByStatus(ProposalStatus.PENDING));
+        stats.put("approved", proposalRepository.countByStatus(ProposalStatus.APPROVED));
+        stats.put("rejected", proposalRepository.countByStatus(ProposalStatus.REJECTED));
         return stats;
     }
 
-    public List<ProblemProposal> getPendingProposals() {
-        return proposalRepository.findAllByStatusOrderByCreatedAtAsc(ProblemProposal.ProposalStatus.PENDING);
+    public Page<ProposalSummaryProjection> getProposalsByStatus(
+            ProposalStatus status,
+            String search,
+            int page,
+            int size
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+        String trimmedSearch = search != null ? search.trim() : "";
+        return proposalRepository.findSummariesByStatus(status, trimmedSearch, pageable);
     }
 
     @Transactional
@@ -46,21 +60,24 @@ public class AdminService {
         ProblemProposal proposal = proposalRepository.findById(proposalId)
                 .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
 
-        if (proposal.getStatus() != ProblemProposal.ProposalStatus.PENDING) {
-            throw new InvalidProposalStateException(
-                    "Proposal is already " + proposal.getStatus().name().toLowerCase() + " and cannot be approved."
-            );
+        if (proposal.getStatus() == ProposalStatus.APPROVED) {
+            throw new InvalidProposalStateException("Proposal is already approved and published.");
         }
 
-        // Apply latest edits & language templates if sent during approval
+        // Apply latest edits & language templates (works for both PENDING and REJECTED proposals)
         if (updatedData != null) {
             applyProposalEdits(proposal, updatedData);
         }
 
+        String slug = (proposal.getSlug() != null && !proposal.getSlug().isBlank())
+                ? proposal.getSlug()
+                : proposal.getTitle().toLowerCase().replaceAll("[^a-z0-9]+", "-");
+        proposal.setSlug(slug);
+
         // 1. Create and populate the Live Problem with complete details & templates
         Problem liveProblem = new Problem();
         liveProblem.setTitle(proposal.getTitle());
-        liveProblem.setSlug(proposal.getSlug());
+        liveProblem.setSlug(slug);
         liveProblem.setDifficulty(Problem.Difficulty.valueOf(proposal.getDifficulty().name()));
         liveProblem.setDescription(proposal.getDescriptionMarkdown());
         liveProblem.setConstraints(proposal.getConstraints());
@@ -83,8 +100,9 @@ public class AdminService {
         }).collect(Collectors.toList());
         testCaseRepository.saveAll(liveTestCases);
 
-        // 3. Mark Proposal as Approved
-        proposal.setStatus(ProblemProposal.ProposalStatus.APPROVED);
+        // 3. Mark Proposal as Approved and clear rejection feedback if previously rejected
+        proposal.setStatus(ProposalStatus.APPROVED);
+        proposal.setAdminFeedback(null);
         proposalRepository.save(proposal);
     }
 
@@ -93,17 +111,15 @@ public class AdminService {
         ProblemProposal proposal = proposalRepository.findById(proposalId)
                 .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
 
-        if (proposal.getStatus() != ProblemProposal.ProposalStatus.PENDING) {
-            throw new InvalidProposalStateException(
-                    "Proposal is already " + proposal.getStatus().name().toLowerCase() + " and cannot be rejected."
-            );
+        if (proposal.getStatus() == ProposalStatus.APPROVED) {
+            throw new InvalidProposalStateException("Approved proposals cannot be rejected.");
         }
 
         String normalizedFeedback = (feedback == null || feedback.isBlank())
                 ? "Does not meet platform guidelines."
                 : feedback.trim();
 
-        proposal.setStatus(ProblemProposal.ProposalStatus.REJECTED);
+        proposal.setStatus(ProposalStatus.REJECTED);
         proposal.setAdminFeedback(normalizedFeedback);
         proposalRepository.save(proposal);
     }
@@ -113,13 +129,23 @@ public class AdminService {
                 .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
     }
 
-    // delete from Proposal table only (they are never accepted)
     @Transactional
     public void deleteProposal(Long proposalId) {
-        if (!proposalRepository.existsById(proposalId)) {
-            throw new ResourceNotFoundException("Proposal not found with id: " + proposalId);
+        ProblemProposal proposal = proposalRepository.findById(proposalId)
+                .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
+
+        // If approved, also remove the corresponding live problem (and its test cases)
+        if (proposal.getStatus() == ProposalStatus.APPROVED && proposal.getSlug() != null) {
+            problemRepository.findBySlug(proposal.getSlug()).ifPresent(liveProblem -> {
+                List<TestCase> cases = testCaseRepository.findByProblemId(liveProblem.getId());
+                if (cases != null && !cases.isEmpty()) {
+                    testCaseRepository.deleteAll(cases);
+                }
+                problemRepository.delete(liveProblem);
+            });
         }
-        proposalRepository.deleteById(proposalId);
+
+        proposalRepository.delete(proposal);
     }
 
     private void applyProposalEdits(ProblemProposal proposal, ProposalRequestDto dto) {

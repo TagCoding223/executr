@@ -1,8 +1,8 @@
 package com.executr.controller;
 
-import java.util.List;
 import java.util.Map;
 
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,11 +11,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.executr.dto.request.ProposalRequestDto;
 import com.executr.dto.request.RejectRequest;
 import com.executr.entity.ProblemProposal;
+import com.executr.entity.ProblemProposal.ProposalStatus;
+import com.executr.repository.projection.ProposalSummaryProjection;
 import com.executr.service.AdminService;
 import com.executr.service.ProblemProposalService;
 
@@ -30,17 +33,24 @@ public class AdminController {
     private final ProblemProposalService problemProposalService;
 
     @GetMapping("/stats")
-    public ResponseEntity<Map<String, Long>> getStats() {
+    public ResponseEntity<?> getStats() {
         return ResponseEntity.ok(adminService.getDashboardStats());
     }
 
-    @GetMapping("/proposals/pending")
-    public ResponseEntity<List<ProblemProposal>> getPendingProposals() {
-        return ResponseEntity.ok(adminService.getPendingProposals());
+    @GetMapping("/proposals")
+    public ResponseEntity<Page<ProposalSummaryProjection>> getProposals(
+            @RequestParam(defaultValue = "PENDING") ProposalStatus status,
+            @RequestParam(defaultValue = "") String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        return ResponseEntity.ok(adminService.getProposalsByStatus(status, search, page, size));
     }
 
     @PostMapping("/proposals/{id}/approve")
-    public ResponseEntity<?> approveProposal(@PathVariable Long id, @RequestBody(required = true) ProposalRequestDto requestDto) {
+    public ResponseEntity<?> approveProposal(
+            @PathVariable Long id,
+            @RequestBody(required = false) ProposalRequestDto requestDto) {
         adminService.approveProposal(id, requestDto);
         return ResponseEntity.ok(Map.of("message", "Problem approved and published successfully."));
     }
@@ -48,14 +58,12 @@ public class AdminController {
     @PostMapping("/proposals/{id}/reject")
     public ResponseEntity<?> rejectProposal(
             @PathVariable Long id,
-            @RequestBody(required = true) RejectRequest request) {
+            @RequestBody(required = false) RejectRequest request) {
         String feedback = request != null ? request.getFeedback() : null;
         adminService.rejectProposal(id, feedback);
         return ResponseEntity.ok(Map.of("message", "Problem proposal rejected."));
     }
 
-    // TODO: Review i think this endpoint should be on ProblemProposalController
-    // (think like secure route)
     @PutMapping("/proposals/{id}")
     public ResponseEntity<?> updateProposal(
             @PathVariable Long id,
