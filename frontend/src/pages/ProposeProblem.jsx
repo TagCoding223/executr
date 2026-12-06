@@ -1,5 +1,5 @@
 import Editor from '@monaco-editor/react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import {
   Plus, AlertCircle, CheckCircle2, Loader2, Lock, Trash2, Info
@@ -19,6 +19,8 @@ const ProposeProblem = () => {
     cppTemplate: '',
     javascriptTemplate: ''
   });
+
+  const errorBoxRef = useRef(null);
 
   const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
 
@@ -205,6 +207,15 @@ const ProposeProblem = () => {
     }
   };
 
+  useEffect(()=>{
+    if (errorDetails && errorBoxRef.current) {
+      errorBoxRef.current.scrollIntoView({ 
+        behavior: 'smooth', 
+        block: 'center' 
+      });
+    }
+  },[errorDetails])
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#0B0D14] text-gray-900 dark:text-gray-100 py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto space-y-6">
@@ -238,7 +249,7 @@ const ProposeProblem = () => {
         )}
 
         {errorDetails && (
-          <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 text-red-700 dark:text-red-300 space-y-2">
+          <div ref={errorBoxRef} className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 text-red-700 dark:text-red-300 space-y-2">
             <div className="flex items-start gap-3">
               <AlertCircle size={20} className="shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
               <div>
