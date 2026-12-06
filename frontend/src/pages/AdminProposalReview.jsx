@@ -4,6 +4,7 @@ import MDEditor from '@uiw/react-md-editor';
 import Editor from '@monaco-editor/react';
 import TopLoadingBar from '../components/shared/TopLoadingBar';
 import { ArrowLeft, Save, CheckCircle2, XCircle, Loader2, Plus, Trash2, Code2 } from 'lucide-react';
+import { useNotification } from '../components/NotificationProvider';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
 
@@ -21,6 +22,7 @@ const AdminProposalReview = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
   const [activeTemplateTab, setActiveTemplateTab] = useState('javaTemplate');
+  const { notify } = useNotification();
 
   const [proposal, setProposal] = useState({
     title: '',
@@ -69,7 +71,7 @@ const AdminProposalReview = () => {
             testCases: normalizedCases
           });
         } else {
-          alert('Failed to load proposal details.');
+          notify('Failed to load proposal details.','alert');
           navigate('/admin');
         }
       } catch (error) {
@@ -104,7 +106,7 @@ const AdminProposalReview = () => {
         body: JSON.stringify(buildPayload())
       });
       if (response.ok) alert("Proposal & templates updated in database successfully!");
-      else alert("Failed to update proposal.");
+      else notify("Failed to update proposal.",'alert');
     } catch (error) {
       console.error(error);
     } finally {
@@ -128,7 +130,7 @@ const AdminProposalReview = () => {
       if (response.ok) {
         navigate('/admin');
       } else {
-        alert(`Failed to ${action} proposal.`);
+        notify(`Failed to ${action} proposal.`,'alert')
       }
     } catch (error) {
       console.error(error);
@@ -173,11 +175,11 @@ const AdminProposalReview = () => {
       if (response.ok) {
         navigate('/admin');
       } else {
-        alert('Failed to delete proposal.');
+        notify('Failed to delete proposal.', 'alert', 6000)
       }
     } catch (error) {
       console.error('Error deleting proposal:', error);
-      alert('Error deleting proposal.');
+      notify('Error deleting proposal.', 'alert')
     } finally {
       setIsProcessing(false);
     }
