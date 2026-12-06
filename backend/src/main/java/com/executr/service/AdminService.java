@@ -113,6 +113,7 @@ public class AdminService {
                 .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
     }
 
+    // delete from Proposal table only (they are never accepted)
     @Transactional
     public void deleteProposal(Long proposalId) {
         if (!proposalRepository.existsById(proposalId)) {

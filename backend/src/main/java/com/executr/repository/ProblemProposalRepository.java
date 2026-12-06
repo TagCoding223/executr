@@ -11,5 +11,6 @@ public interface ProblemProposalRepository extends JpaRepository<ProblemProposal
 
     Long countByStatus(ProposalStatus pending);
 
+    // TODO: we can modify it to get only those information they are need on admin page not complete object from db to server to light weight communication
     List<ProblemProposal> findAllByStatusOrderByCreatedAtAsc(ProposalStatus pending);
 }
