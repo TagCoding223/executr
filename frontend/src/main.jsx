@@ -5,14 +5,17 @@ import './index.css'
 import App from './App.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import { GoogleOAuthProvider } from '@react-oauth/google';
+import { NotificationProvider } from './components/NotificationProvider';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_KEY}>
       <BrowserRouter>
-        <ThemeProvider>
-          <App />
-        </ThemeProvider>
+        <NotificationProvider>
+          <ThemeProvider>
+            <App />
+          </ThemeProvider>
+        </NotificationProvider>
       </BrowserRouter>
     </GoogleOAuthProvider>
   </StrictMode>,
