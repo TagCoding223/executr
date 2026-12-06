@@ -1,26 +1,78 @@
 package com.executr.repository;
 
 import com.executr.entity.Problem;
+import com.executr.repository.projection.ProblemSummaryProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
 public interface ProblemRepository extends JpaRepository<Problem, Long> {
-    // Used for the URL routing, e.g., /problem/two-sum
+
+    // Full entity lookup when opening a specific problem
     Optional<Problem> findBySlug(String slug);
-    
-    // Automatically handles paginated lists for the Problems directory
-    Page<Problem> findAll(Pageable pageable);
 
-    // Added for searching problems by title dynamically
-    Page<Problem> findByTitleContainingIgnoreCase(String title, Pageable pageable);
+    // Lightweight summary queries for Problems directory listing
+    @Query("""
+            SELECT p.id AS id,
+                   p.title AS title,
+                   p.slug AS slug,
+                   p.difficulty AS difficulty,
+                   p.totalAttempts AS totalAttempts,
+                   p.successfulAttempts AS successfulAttempts
+            FROM Problem p
+            """)
+    Page<ProblemSummaryProjection> findAllSummaries(Pageable pageable);
 
-    // Added filter query methods
-    Page<Problem> findByDifficulty(Problem.Difficulty difficulty, Pageable pageable);
-    
-    Page<Problem> findByTitleContainingIgnoreCaseAndDifficulty(String title, Problem.Difficulty difficulty, Pageable pageable);
-    
+    @Query("""
+            SELECT p.id AS id,
+                   p.title AS title,
+                   p.slug AS slug,
+                   p.difficulty AS difficulty,
+                   p.totalAttempts AS totalAttempts,
+                   p.successfulAttempts AS successfulAttempts
+            FROM Problem p
+            WHERE LOWER(p.title) LIKE LOWER(CONCAT('%', :title, '%'))
+            """)
+    Page<ProblemSummaryProjection> findSummariesByTitleContainingIgnoreCase(
+            @Param("title") String title,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT p.id AS id,
+                   p.title AS title,
+                   p.slug AS slug,
+                   p.difficulty AS difficulty,
+                   p.totalAttempts AS totalAttempts,
+                   p.successfulAttempts AS successfulAttempts
+            FROM Problem p
+            WHERE p.difficulty = :difficulty
+            """)
+    Page<ProblemSummaryProjection> findSummariesByDifficulty(
+            @Param("difficulty") Problem.Difficulty difficulty,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT p.id AS id,
+                   p.title AS title,
+                   p.slug AS slug,
+                   p.difficulty AS difficulty,
+                   p.totalAttempts AS totalAttempts,
+                   p.successfulAttempts AS successfulAttempts
+            FROM Problem p
+            WHERE LOWER(p.title) LIKE LOWER(CONCAT('%', :title, '%'))
+              AND p.difficulty = :difficulty
+            """)
+    Page<ProblemSummaryProjection> findSummariesByTitleContainingIgnoreCaseAndDifficulty(
+            @Param("title") String title,
+            @Param("difficulty") Problem.Difficulty difficulty,
+            Pageable pageable
+    );
+
     long countByDifficulty(Problem.Difficulty difficulty);
 }
