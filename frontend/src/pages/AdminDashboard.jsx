@@ -10,7 +10,8 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
-  Loader2
+  Loader2,
+  RotateCcw
 } from 'lucide-react';
 import { useNotification } from '../components/shared/NotificationProvider';
 
@@ -40,7 +41,7 @@ const AdminDashboard = () => {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isTableLoading, setIsTableLoading] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
 
   const getBaseUrl = () =>
     BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
@@ -109,13 +110,11 @@ const AdminDashboard = () => {
     }
   }, [notify]);
 
-  // Initial load: fetch stats + PENDING tab only
   useEffect(() => {
     fetchStats();
     fetchTabProposals('PENDING', 0, '', true);
   }, [fetchStats, fetchTabProposals]);
 
-  // Lazy fetch when switching tabs, changing page, or searching on an active/loaded tab
   useEffect(() => {
     if (isInitialLoading) return;
     if (!loadedTabs[activeTab]) return;
@@ -136,15 +135,46 @@ const AdminDashboard = () => {
     navigate(`/admin/proposal/${proposalId}`);
   };
 
-  const handleDelete = async (proposal) => {
+  const handleMoveToPending = async (proposal) => {
     const confirmMsg =
       activeTab === 'APPROVED'
-        ? `Delete "${proposal.title}" from both Proposals and live Problems?`
-        : `Permanently delete proposal "${proposal.title}"?`;
+        ? `Unlive "${proposal.title}" by deleting it from the problems table and moving it to Pending?`
+        : `Move rejected proposal "${proposal.title}" back to Pending?`;
 
     if (!window.confirm(confirmMsg)) return;
 
-    setDeletingId(proposal.id);
+    setBusyId(proposal.id);
+    try {
+      const res = await fetch(`${getBaseUrl()}api/admin/proposals/${proposal.id}/move-to-pending`, {
+        method: 'POST',
+        headers: getAuthHeaders()
+      });
+
+      if (res.ok) {
+        notify(
+          activeTab === 'APPROVED'
+            ? 'Removed from live problems and moved to Pending.'
+            : 'Proposal moved to Pending.',
+          'success',
+          4000
+        );
+        await fetchStats();
+        await fetchTabProposals(activeTab, pageByTab[activeTab] ?? 0, debouncedSearch, false);
+      } else {
+        notify('Failed to move proposal to Pending.', 'alert', 5000);
+      }
+    } catch (error) {
+      console.error('Error moving proposal to pending:', error);
+      notify('Network error while moving proposal to Pending.', 'alert', 5000);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (proposal) => {
+    if (!window.confirm(`Permanently delete proposal "${proposal.title}"?`)) return;
+
+    setBusyId(proposal.id);
     try {
       const res = await fetch(`${getBaseUrl()}api/admin/proposals/${proposal.id}`, {
         method: 'DELETE',
@@ -152,13 +182,7 @@ const AdminDashboard = () => {
       });
 
       if (res.ok) {
-        notify(
-          activeTab === 'APPROVED'
-            ? 'Deleted from both proposals and live problems.'
-            : 'Proposal deleted successfully.',
-          'success',
-          4000
-        );
+        notify('Proposal deleted successfully.', 'success', 4000);
         await fetchStats();
         await fetchTabProposals(activeTab, pageByTab[activeTab] ?? 0, debouncedSearch, false);
       } else {
@@ -168,7 +192,7 @@ const AdminDashboard = () => {
       console.error('Error deleting proposal:', error);
       notify('Network error while deleting proposal.', 'alert', 5000);
     } finally {
-      setDeletingId(null);
+      setBusyId(null);
     }
   };
 
@@ -227,7 +251,6 @@ const AdminDashboard = () => {
         {/* Tabs + Search + Table */}
         <div className="bg-white dark:bg-[#12141C] rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
           <div className="p-4 border-b border-gray-200 dark:border-gray-800 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
-            {/* Lazy-loaded status tabs */}
             <div className="flex gap-2 bg-gray-100 dark:bg-[#1A1D24] p-1 rounded-lg w-fit">
               {TABS.map(({ key, label, icon: Icon }) => {
                 const isActive = activeTab === key;
@@ -249,7 +272,6 @@ const AdminDashboard = () => {
               })}
             </div>
 
-            {/* Search */}
             <div className="relative w-full md:w-72">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
@@ -314,7 +336,7 @@ const AdminDashboard = () => {
                               </button>
                               <button
                                 type="button"
-                                disabled={deletingId === prop.id}
+                                disabled={busyId === prop.id}
                                 onClick={() => handleDelete(prop)}
                                 className="inline-flex items-center gap-1 px-3 py-1.5 bg-red-50 dark:bg-red-900/20 text-red-600 rounded-md hover:bg-red-100 font-medium disabled:opacity-50"
                               >
@@ -324,37 +346,29 @@ const AdminDashboard = () => {
                           )}
 
                           {activeTab === 'APPROVED' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenReview(prop.id)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 rounded-md hover:bg-blue-100 font-medium"
-                              >
-                                <Eye size={14} /> Review / Update
-                              </button>
-                              <button
-                                type="button"
-                                disabled={deletingId === prop.id}
-                                onClick={() => handleDelete(prop)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-red-50 dark:bg-red-900/20 text-red-600 rounded-md hover:bg-red-100 font-medium disabled:opacity-50"
-                              >
-                                <Trash2 size={14} /> Delete
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              disabled={busyId === prop.id}
+                              onClick={() => handleMoveToPending(prop)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 rounded-md hover:bg-amber-100 font-medium disabled:opacity-50"
+                            >
+                              <RotateCcw size={14} /> Move to Pending (Unlive)
+                            </button>
                           )}
 
                           {activeTab === 'REJECTED' && (
                             <>
                               <button
                                 type="button"
-                                onClick={() => handleOpenReview(prop.id)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-green-50 dark:bg-green-900/20 text-green-600 rounded-md hover:bg-green-100 font-medium"
+                                disabled={busyId === prop.id}
+                                onClick={() => handleMoveToPending(prop)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 rounded-md hover:bg-amber-100 font-medium disabled:opacity-50"
                               >
-                                <CheckCircle2 size={14} /> Review &amp; Approve
+                                <RotateCcw size={14} /> Move to Pending
                               </button>
                               <button
                                 type="button"
-                                disabled={deletingId === prop.id}
+                                disabled={busyId === prop.id}
                                 onClick={() => handleDelete(prop)}
                                 className="inline-flex items-center gap-1 px-3 py-1.5 bg-red-50 dark:bg-red-900/20 text-red-600 rounded-md hover:bg-red-100 font-medium disabled:opacity-50"
                               >

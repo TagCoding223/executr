@@ -16,7 +16,6 @@ import com.executr.entity.ProblemProposal;
 import com.executr.entity.ProblemProposal.ProposalStatus;
 import com.executr.entity.ProposalTestCase;
 import com.executr.entity.TestCase;
-import com.executr.exception.InvalidProposalStateException;
 import com.executr.exception.ResourceNotFoundException;
 import com.executr.repository.ProblemProposalRepository;
 import com.executr.repository.ProblemRepository;
@@ -46,8 +45,7 @@ public class AdminService {
             ProposalStatus status,
             String search,
             int page,
-            int size
-    ) {
+            int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 50));
         Pageable pageable = PageRequest.of(safePage, safeSize);
@@ -55,29 +53,45 @@ public class AdminService {
         return proposalRepository.findSummariesByStatus(status, trimmedSearch, pageable);
     }
 
+    /**
+     * Approves a PENDING/REJECTED proposal OR updates/syncs an already APPROVED
+     * proposal
+     * into both ProblemProposal and the live Problem table.
+     */
     @Transactional
-    public void approveProposal(Long proposalId, ProposalRequestDto updatedData) {
+    public void approveOrSyncProposal(Long proposalId, ProposalRequestDto updatedData) {
         ProblemProposal proposal = proposalRepository.findById(proposalId)
                 .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
 
-        if (proposal.getStatus() == ProposalStatus.APPROVED) {
-            throw new InvalidProposalStateException("Proposal is already approved and published.");
-        }
+        String previousSlug = proposal.getSlug();
 
-        // Apply latest edits & language templates (works for both PENDING and REJECTED proposals)
         if (updatedData != null) {
             applyProposalEdits(proposal, updatedData);
         }
 
-        String slug = (proposal.getSlug() != null && !proposal.getSlug().isBlank())
+        String targetSlug = (proposal.getSlug() != null && !proposal.getSlug().isBlank())
                 ? proposal.getSlug()
                 : proposal.getTitle().toLowerCase().replaceAll("[^a-z0-9]+", "-");
-        proposal.setSlug(slug);
+        proposal.setSlug(targetSlug);
 
-        // 1. Create and populate the Live Problem with complete details & templates
-        Problem liveProblem = new Problem();
+        // Find existing live Problem by current slug or previous slug (if title
+        // changed)
+        Problem liveProblem = problemRepository.findBySlug(targetSlug)
+                .or(() -> (previousSlug != null && !previousSlug.isBlank())
+                        ? problemRepository.findBySlug(previousSlug)
+                        : java.util.Optional.empty())
+                .orElseGet(Problem::new);
+
+        boolean isNewProblem = (liveProblem.getId() == null);
+        long existingTotalAttempts = (!isNewProblem && liveProblem.getTotalAttempts() != null)
+                ? liveProblem.getTotalAttempts()
+                : 0L;
+        long existingSuccessAttempts = (!isNewProblem && liveProblem.getSuccessfulAttempts() != null)
+                ? liveProblem.getSuccessfulAttempts()
+                : 0L;
+
         liveProblem.setTitle(proposal.getTitle());
-        liveProblem.setSlug(slug);
+        liveProblem.setSlug(targetSlug);
         liveProblem.setDifficulty(Problem.Difficulty.valueOf(proposal.getDifficulty().name()));
         liveProblem.setDescription(proposal.getDescriptionMarkdown());
         liveProblem.setConstraints(proposal.getConstraints());
@@ -87,32 +101,43 @@ public class AdminService {
         liveProblem.setPythonTemplate(proposal.getPythonTemplate());
         liveProblem.setCppTemplate(proposal.getCppTemplate());
         liveProblem.setJavascriptTemplate(proposal.getJavascriptTemplate());
-        problemRepository.save(liveProblem);
+        liveProblem.setTotalAttempts(existingTotalAttempts);
+        liveProblem.setSuccessfulAttempts(existingSuccessAttempts);
 
-        // 2. Migrate Test Cases
+        Problem savedProblem = problemRepository.save(liveProblem);
+
+        // Replace live test cases cleanly so edits/additions/removals stay in sync
+        List<TestCase> existingCases = testCaseRepository.findByProblemId(savedProblem.getId());
+        if (existingCases != null && !existingCases.isEmpty()) {
+            testCaseRepository.deleteAll(existingCases);
+        }
+
         List<TestCase> liveTestCases = proposal.getTestCases().stream().map(ptc -> {
             TestCase tc = new TestCase();
             tc.setInputData(ptc.getInputData());
             tc.setExpectedOutput(ptc.getExpectedOutput());
             tc.setSample(ptc.isSample());
-            tc.setProblem(liveProblem);
+            tc.setProblem(savedProblem);
             return tc;
         }).collect(Collectors.toList());
         testCaseRepository.saveAll(liveTestCases);
 
-        // 3. Mark Proposal as Approved and clear rejection feedback if previously rejected
         proposal.setStatus(ProposalStatus.APPROVED);
         proposal.setAdminFeedback(null);
         proposalRepository.save(proposal);
     }
 
+    /**
+     * Rejects a proposal (including a previously APPROVED one).
+     * If removeLiveProblem is true, also deletes the corresponding live Problem.
+     */
     @Transactional
-    public void rejectProposal(Long proposalId, String feedback) {
+    public void rejectProposal(Long proposalId, String feedback, boolean removeLiveProblem) {
         ProblemProposal proposal = proposalRepository.findById(proposalId)
                 .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
 
-        if (proposal.getStatus() == ProposalStatus.APPROVED) {
-            throw new InvalidProposalStateException("Approved proposals cannot be rejected.");
+        if (removeLiveProblem && proposal.getSlug() != null && !proposal.getSlug().isBlank()) {
+            deleteLiveProblemBySlug(proposal.getSlug());
         }
 
         String normalizedFeedback = (feedback == null || feedback.isBlank())
@@ -129,23 +154,45 @@ public class AdminService {
                 .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
     }
 
+    /**
+     * Deletes from proposal table ("proposal"), live problem table ("problem"),
+     * or both ("both", default).
+     */
     @Transactional
-    public void deleteProposal(Long proposalId) {
+    public void deleteProposal(Long proposalId, String target) {
         ProblemProposal proposal = proposalRepository.findById(proposalId)
                 .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
 
-        // If approved, also remove the corresponding live problem (and its test cases)
-        if (proposal.getStatus() == ProposalStatus.APPROVED && proposal.getSlug() != null) {
-            problemRepository.findBySlug(proposal.getSlug()).ifPresent(liveProblem -> {
-                List<TestCase> cases = testCaseRepository.findByProblemId(liveProblem.getId());
-                if (cases != null && !cases.isEmpty()) {
-                    testCaseRepository.deleteAll(cases);
-                }
-                problemRepository.delete(liveProblem);
-            });
-        }
+        String normalizedTarget = (target == null || target.isBlank()) ? "both" : target.trim().toLowerCase();
 
-        proposalRepository.delete(proposal);
+        switch (normalizedTarget) {
+            case "problem" -> {
+                if (proposal.getSlug() != null && !proposal.getSlug().isBlank()) {
+                    deleteLiveProblemBySlug(proposal.getSlug());
+                }
+                proposal.setStatus(ProposalStatus.PENDING);
+                proposalRepository.save(proposal);
+            }
+            case "proposal" -> proposalRepository.delete(proposal);
+            case "both" -> {
+                if (proposal.getSlug() != null && !proposal.getSlug().isBlank()) {
+                    deleteLiveProblemBySlug(proposal.getSlug());
+                }
+                proposalRepository.delete(proposal);
+            }
+            default -> throw new IllegalArgumentException(
+                    "Invalid delete target: " + target + " (use proposal, problem, or both)");
+        }
+    }
+
+    private void deleteLiveProblemBySlug(String slug) {
+        problemRepository.findBySlug(slug).ifPresent(liveProblem -> {
+            List<TestCase> cases = testCaseRepository.findByProblemId(liveProblem.getId());
+            if (cases != null && !cases.isEmpty()) {
+                testCaseRepository.deleteAll(cases);
+            }
+            problemRepository.delete(liveProblem);
+        });
     }
 
     private void applyProposalEdits(ProblemProposal proposal, ProposalRequestDto dto) {
@@ -185,5 +232,25 @@ public class AdminService {
             }).collect(Collectors.toList());
             proposal.getTestCases().addAll(mappedCases);
         }
+    }
+
+    @Transactional
+    public void moveToPending(Long proposalId) {
+        ProblemProposal proposal = proposalRepository.findById(proposalId)
+                .orElseThrow(() -> new ResourceNotFoundException("Proposal not found with id: " + proposalId));
+
+        if (proposal.getStatus() == ProposalStatus.PENDING) {
+            return;
+        }
+
+        // When unliving an APPROVED proposal, remove it from the live problems table
+        if (proposal.getStatus() == ProposalStatus.APPROVED && proposal.getSlug() != null
+                && !proposal.getSlug().isBlank()) {
+            deleteLiveProblemBySlug(proposal.getSlug());
+        }
+
+        proposal.setStatus(ProposalStatus.PENDING);
+        proposal.setAdminFeedback(null);
+        proposalRepository.save(proposal);
     }
 }

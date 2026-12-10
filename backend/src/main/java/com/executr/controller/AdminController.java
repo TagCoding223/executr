@@ -42,8 +42,7 @@ public class AdminController {
             @RequestParam(defaultValue = "PENDING") ProposalStatus status,
             @RequestParam(defaultValue = "") String search,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
-    ) {
+            @RequestParam(defaultValue = "10") int size) {
         return ResponseEntity.ok(adminService.getProposalsByStatus(status, search, page, size));
     }
 
@@ -51,16 +50,17 @@ public class AdminController {
     public ResponseEntity<?> approveProposal(
             @PathVariable Long id,
             @RequestBody(required = false) ProposalRequestDto requestDto) {
-        adminService.approveProposal(id, requestDto);
-        return ResponseEntity.ok(Map.of("message", "Problem approved and published successfully."));
+        adminService.approveOrSyncProposal(id, requestDto);
+        return ResponseEntity.ok(Map.of("message", "Problem approved/synced with live problems successfully."));
     }
 
     @PostMapping("/proposals/{id}/reject")
     public ResponseEntity<?> rejectProposal(
             @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean removeLiveProblem,
             @RequestBody(required = false) RejectRequest request) {
         String feedback = request != null ? request.getFeedback() : null;
-        adminService.rejectProposal(id, feedback);
+        adminService.rejectProposal(id, feedback, removeLiveProblem);
         return ResponseEntity.ok(Map.of("message", "Problem proposal rejected."));
     }
 
@@ -78,8 +78,16 @@ public class AdminController {
     }
 
     @DeleteMapping("/proposals/{id}")
-    public ResponseEntity<?> deleteProposal(@PathVariable Long id) {
-        adminService.deleteProposal(id);
-        return ResponseEntity.ok(Map.of("message", "Proposal deleted successfully."));
+    public ResponseEntity<?> deleteProposal(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "both") String target) {
+        adminService.deleteProposal(id, target);
+        return ResponseEntity.ok(Map.of("message", "Deleted successfully (" + target + ")."));
+    }
+
+    @PostMapping("/proposals/{id}/move-to-pending")
+    public ResponseEntity<?> moveToPending(@PathVariable Long id) {
+        adminService.moveToPending(id);
+        return ResponseEntity.ok(Map.of("message", "Proposal moved back to pending."));
     }
 }
