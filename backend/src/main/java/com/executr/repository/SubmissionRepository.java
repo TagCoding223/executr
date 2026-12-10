@@ -7,8 +7,43 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface SubmissionRepository extends JpaRepository<Submission, Long> {
+
+    boolean existsByUserIdAndProblemIdAndStatus(
+            Long userId,
+            Long problemId,
+            Submission.Status status
+    );
+
+    @Query("""
+            SELECT DISTINCT s.problem.id
+            FROM Submission s
+            WHERE s.user.id = :userId
+              AND s.status = com.executr.entity.Submission$Status.ACCEPTED
+            """)
+    List<Long> findDistinctSolvedProblemIdsByUserId(@Param("userId") Long userId);
+
+    Optional<Submission> findFirstByUserIdAndProblemIdAndLanguageIgnoreCaseAndStatusOrderBySubmittedAtDescIdDesc(
+            Long userId,
+            Long problemId,
+            String language,
+            Submission.Status status
+    );
+
+    Optional<Submission> findFirstByUserIdAndProblemIdAndStatusOrderBySubmittedAtDescIdDesc(
+            Long userId,
+            Long problemId,
+            Submission.Status status
+    );
+
+    Optional<Submission> findFirstByUserIdAndStatusOrderBySubmittedAtDescIdDesc(
+            Long userId,
+            Submission.Status status
+    );
+
+    List<Submission> findByUserIdOrderBySubmittedAtDescIdDesc(Long userId, Pageable pageable);
 
     /**
      * Checks how many times a user has successfully solved a specific problem.
