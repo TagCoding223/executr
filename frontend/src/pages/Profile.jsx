@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ProfileModal from '../components/ProfileModal';
 import {
-    User,
     Mail,
     MapPin,
     Calendar,
@@ -12,15 +11,20 @@ import {
     Activity,
     Edit,
     LaptopMinimalCheck,
-    Loader2
+    Loader2,
+    ArrowUpRight
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getJwtPayload } from '../components/RouteGuards';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
 
+const getBaseUrl = () =>
+    BACKEND_BASE_URL?.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL || 'http://localhost:8080'}/`;
+
 const Profile = () => {
     const [userData, setUserData] = useState(null);
+    const [lastSolved, setLastSolved] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isAdmin, setIsAdmin] = useState(false);
@@ -31,32 +35,43 @@ const Profile = () => {
             setIsAdmin(payload.role === 'ADMIN');
         }
 
-        const fetchProfileData = async () => {
+        const fetchProfileAndLastSolved = async () => {
             const token = localStorage.getItem('token');
+            const headers = { Authorization: `Bearer ${token}` };
+
             try {
-                const response = await fetch(`${BACKEND_BASE_URL}api/user/profile`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                if (response.ok) {
-                    const data = await response.json();
+                const [profileRes, lastSolvedRes] = await Promise.all([
+                    fetch(`${getBaseUrl()}api/user/profile`, { headers }),
+                    fetch(`${getBaseUrl()}api/user/last-solved`, { headers })
+                ]);
+
+                if (profileRes.ok) {
+                    const data = await profileRes.json();
                     setUserData(data);
                 } else {
-                    console.error("Failed to fetch user profile");
+                    console.error('Failed to fetch user profile');
+                }
+
+                if (lastSolvedRes.status === 200) {
+                    const lastSolvedData = await lastSolvedRes.json();
+                    setLastSolved(lastSolvedData);
+                } else {
+                    setLastSolved(null);
                 }
             } catch (error) {
-                console.error("Error connecting to profile API", error);
+                console.error('Error connecting to profile API', error);
             } finally {
                 setIsLoading(false);
             }
         };
 
-        fetchProfileData();
+        fetchProfileAndLastSolved();
     }, []);
 
     const handleProfileUpdate = async (updatedData) => {
         const token = localStorage.getItem('token');
         try {
-            const response = await fetch(`${BACKEND_BASE_URL}api/user/profile`, {
+            const response = await fetch(`${getBaseUrl()}api/user/profile`, {
                 method: 'PUT',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -64,30 +79,34 @@ const Profile = () => {
                 },
                 body: JSON.stringify({
                     username: updatedData.username,
-                    location: updatedData.address // Mapping modal's address field to backend location
+                    location: updatedData.address
                 })
             });
 
             if (!response.ok) {
                 const errorMessage = await response.text();
-                throw new Error(errorMessage || "Failed to update profile.");
+                throw new Error(errorMessage || 'Failed to update profile.');
             }
 
             const updatedProfile = await response.json();
-            setUserData(updatedProfile); // Dynamically update UI state with fresh backend data
+            setUserData(updatedProfile);
             setIsModalOpen(false);
         } catch (err) {
-            throw new Error(err.message || "An error occurred while updating profile.");
+            throw new Error(err.message || 'An error occurred while updating profile.');
         }
     };
 
     const getDifficultyColor = (difficulty) => {
         const diff = difficulty?.toUpperCase();
         switch (diff) {
-            case 'EASY': return 'text-green-600 bg-green-100 dark:bg-green-900/20 dark:text-green-400';
-            case 'MEDIUM': return 'text-yellow-600 bg-yellow-100 dark:bg-yellow-900/20 dark:text-yellow-400';
-            case 'HARD': return 'text-red-600 bg-red-100 dark:bg-red-900/20 dark:text-red-400';
-            default: return 'text-gray-600 bg-gray-100 dark:bg-gray-800 dark:text-gray-400';
+            case 'EASY':
+                return 'text-green-600 bg-green-100 dark:bg-green-900/20 dark:text-green-400';
+            case 'MEDIUM':
+                return 'text-yellow-600 bg-yellow-100 dark:bg-yellow-900/20 dark:text-yellow-400';
+            case 'HARD':
+                return 'text-red-600 bg-red-100 dark:bg-red-900/20 dark:text-red-400';
+            default:
+                return 'text-gray-600 bg-gray-100 dark:bg-gray-800 dark:text-gray-400';
         }
     };
 
@@ -108,7 +127,9 @@ const Profile = () => {
         return (
             <div className="min-h-screen bg-gray-50 dark:bg-[#0B0D14] flex flex-col justify-center items-center text-gray-500">
                 <p>Failed to load profile data.</p>
-                <Link to="/auth" className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg">Sign In Again</Link>
+                <Link to="/auth" className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg">
+                    Sign In Again
+                </Link>
             </div>
         );
     }
@@ -147,16 +168,24 @@ const Profile = () => {
                         </div>
 
                         <div className="mt-5 sm:mt-0 pb-2 flex flex-wrap gap-2">
-                            <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-[#1A1D24] border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors text-sm font-medium shadow-sm">
+                            <button
+                                type="button"
+                                onClick={() => setIsModalOpen(true)}
+                                className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-[#1A1D24] border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors text-sm font-medium shadow-sm"
+                            >
                                 <Edit size={16} /> Edit Profile
                             </button>
 
-                            {isAdmin &&
+                            {isAdmin && (
                                 <Link to="/admin">
-                                    <button className="flex items-center gap-2 px-4 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 transition-colors text-sm font-medium shadow-sm">
+                                    <button
+                                        type="button"
+                                        className="flex items-center gap-2 px-4 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 transition-colors text-sm font-medium shadow-sm"
+                                    >
                                         <LaptopMinimalCheck size={16} /> Admin Workspace
                                     </button>
-                                </Link>}
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -176,7 +205,6 @@ const Profile = () => {
                             </div>
                         </div>
 
-                        {/* Solved Problems Breakdown & Dynamic Progress Bars */}
                         <div className="bg-white dark:bg-[#12141C] border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm p-6">
                             <div className="flex items-center gap-2 mb-6 text-gray-900 dark:text-white font-semibold">
                                 <Activity size={18} className="text-blue-500" />
@@ -189,7 +217,6 @@ const Profile = () => {
                             </div>
 
                             <div className="space-y-5">
-                                {/* Easy */}
                                 <div>
                                     <div className="flex justify-between text-sm mb-1">
                                         <span className="font-medium text-gray-700 dark:text-gray-300">Easy</span>
@@ -200,7 +227,6 @@ const Profile = () => {
                                     </div>
                                 </div>
 
-                                {/* Medium */}
                                 <div>
                                     <div className="flex justify-between text-sm mb-1">
                                         <span className="font-medium text-gray-700 dark:text-gray-300">Medium</span>
@@ -211,7 +237,6 @@ const Profile = () => {
                                     </div>
                                 </div>
 
-                                {/* Hard */}
                                 <div>
                                     <div className="flex justify-between text-sm mb-1">
                                         <span className="font-medium text-gray-700 dark:text-gray-300">Hard</span>
@@ -225,8 +250,48 @@ const Profile = () => {
                         </div>
                     </div>
 
-                    {/* Right Column: Recent Activity */}
+                    {/* Right Column: Last Solved Problem + Recent Activity */}
                     <div className="lg:col-span-2 space-y-6">
+                        {/* Last Solved Problem Card */}
+                        <div className="bg-white dark:bg-[#12141C] border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm p-5">
+                            <div className="flex items-center justify-between gap-4">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="p-2.5 bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-lg shrink-0">
+                                        <CheckCircle2 size={22} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                            Last Solved Problem
+                                        </p>
+                                        {lastSolved ? (
+                                            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                                                <Link
+                                                    to={`/problem/${lastSolved.problemId}`}
+                                                    className="text-base font-bold text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-1 truncate"
+                                                >
+                                                    <span>#{lastSolved.problemId}. {lastSolved.title}</span>
+                                                    <ArrowUpRight size={15} />
+                                                </Link>
+                                                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${getDifficultyColor(lastSolved.difficulty)}`}>
+                                                    {lastSolved.difficulty}
+                                                </span>
+                                                {lastSolved.language && (
+                                                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                                                        {lastSolved.language}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+                                                No accepted solutions yet.
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Recent Submissions */}
                         <div className="bg-white dark:bg-[#12141C] border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm overflow-hidden">
                             <div className="px-6 py-5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between bg-gray-50 dark:bg-[#0B0D14]">
                                 <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
@@ -255,7 +320,7 @@ const Profile = () => {
                                                             {submission.title}
                                                         </p>
                                                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
-                                                            <span>{submission.time}</span>
+                                                            <span>{new Date(submission.time).toLocaleString()}</span>
                                                             <span>•</span>
                                                             <span className="font-mono">{submission.language}</span>
                                                             <span>•</span>

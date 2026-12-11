@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import ReactMarkdown from 'react-markdown';
@@ -19,7 +19,8 @@ import {
   CheckCircle2,
   XCircle,
   EyeOff,
-  Eye
+  Eye,
+  RotateCcw
 } from 'lucide-react';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
@@ -31,8 +32,6 @@ const FALLBACK_TEMPLATES = {
   javascript: `const fs = require('fs');\n\n// Write your solution function here\n\nfunction main() {\n    const input = fs.readFileSync(0, 'utf8').trim();\n    // Parse input and call solution function\n}\n\nmain();`
 };
 
-// Strips out the main method/block so users can focus on the solution logic,
-// while preserving the full code when toggled back on.
 const stripMainBlock = (source, lang) => {
   if (!source) return '';
   if (lang === 'java') {
@@ -73,7 +72,9 @@ const ProblemWorkspace = () => {
   const [isMobile, setIsMobile] = useState(false);
 
   const [language, setLanguage] = useState('java');
+  const [templatesByLang, setTemplatesByLang] = useState({ ...FALLBACK_TEMPLATES });
   const [fullCodeByLang, setFullCodeByLang] = useState({ ...FALLBACK_TEMPLATES });
+  const [solvedLangs, setSolvedLangs] = useState(() => new Set());
   const [hideMain, setHideMain] = useState(false);
 
   const [isRunning, setIsRunning] = useState(false);
@@ -92,6 +93,17 @@ const ProblemWorkspace = () => {
 
   const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
 
+  const getBaseUrl = () =>
+    BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
+
+  const getAuthHeaders = () => {
+    const token = localStorage.getItem('token');
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    };
+  };
+
   useEffect(() => {
     const observer = new MutationObserver(() => {
       setIsDark(document.documentElement.classList.contains('dark'));
@@ -108,6 +120,32 @@ const ProblemWorkspace = () => {
     };
   }, []);
 
+  const applyAcceptedCodeIfSolved = useCallback(async (problemId, lang, baseTemplates) => {
+    const token = localStorage.getItem('token');
+    if (!token || !problemId) return;
+
+    try {
+      const res = await fetch(
+        `${getBaseUrl()}api/problems/${problemId}/accepted-code?language=${encodeURIComponent(lang)}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (res.ok) {
+        const accepted = await res.json();
+        if (accepted?.solved && typeof accepted.code === 'string') {
+          const matchedLang = (accepted.language || lang).toLowerCase();
+          setSolvedLangs(prev => new Set(prev).add(matchedLang));
+          setFullCodeByLang(prev => ({
+            ...baseTemplates,
+            ...prev,
+            [matchedLang]: accepted.code
+          }));
+        }
+      }
+    } catch (err) {
+      console.error('Failed to check accepted solution:', err);
+    }
+  }, []);
+
   useEffect(() => {
     const fetchProblem = async () => {
       if (!id) return;
@@ -115,12 +153,12 @@ const ProblemWorkspace = () => {
       setProblemError('');
       setRunResult(null);
       setSubmitResult(null);
+      setSolvedLangs(new Set());
 
       const token = localStorage.getItem('token');
-      const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
 
       try {
-        const response = await fetch(`${baseUrl}api/problems/${id}`, {
+        const response = await fetch(`${getBaseUrl()}api/problems/${id}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {}
         });
 
@@ -131,13 +169,14 @@ const ProblemWorkspace = () => {
         const data = await response.json();
         setProblem(data);
 
-        // Populate admin-authored templates per language (never reference solution)
-        setFullCodeByLang({
+        const nextTemplates = {
           java: data.javaTemplate || FALLBACK_TEMPLATES.java,
           python: data.pythonTemplate || FALLBACK_TEMPLATES.python,
           cpp: data.cppTemplate || FALLBACK_TEMPLATES.cpp,
           javascript: data.javascriptTemplate || FALLBACK_TEMPLATES.javascript
-        });
+        };
+        setTemplatesByLang(nextTemplates);
+        setFullCodeByLang(nextTemplates);
 
         if (Array.isArray(data.sampleTestCases) && data.sampleTestCases.length > 0) {
           const formattedCases = data.sampleTestCases.map((tc, index) => ({
@@ -152,6 +191,8 @@ const ProblemWorkspace = () => {
           setTestCases([{ id: 1, name: 'Case 1', input: '', expectedOutput: '' }]);
           setActiveCaseId(1);
         }
+
+        await applyAcceptedCodeIfSolved(id, language, nextTemplates);
       } catch (err) {
         setProblemError(err.message || 'Failed to fetch problem.');
       } finally {
@@ -160,7 +201,13 @@ const ProblemWorkspace = () => {
     };
 
     fetchProblem();
-  }, [id]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Re-check accepted submission when switching language if not yet loaded for that language
+  useEffect(() => {
+    if (!id || isLoadingProblem) return;
+    applyAcceptedCodeIfSolved(id, language, templatesByLang);
+  }, [language, id, isLoadingProblem, templatesByLang, applyAcceptedCodeIfSolved]);
 
   useEffect(() => {
     let interval;
@@ -178,11 +225,11 @@ const ProblemWorkspace = () => {
 
   const currentFullCode = fullCodeByLang[language] ?? '';
   const displayedCode = hideMain ? stripMainBlock(currentFullCode, language) : currentFullCode;
+  const isCurrentLangSolved = solvedLangs.has(language.toLowerCase());
 
   const handleEditorChange = (val) => {
     const nextVal = val ?? '';
     if (hideMain) {
-      // Keep the existing main block intact if user edits while main is hidden
       const mainMatchJava = currentFullCode.match(/public\s+static\s+void\s+main\s*\([\s\S]*?\n\s*\}/m);
       if (language === 'java' && mainMatchJava) {
         setFullCodeByLang(prev => ({ ...prev, java: `${nextVal}\n\n${mainMatchJava[0]}` }));
@@ -190,6 +237,11 @@ const ProblemWorkspace = () => {
       }
     }
     setFullCodeByLang(prev => ({ ...prev, [language]: nextVal }));
+  };
+
+  const handleResetToTemplate = () => {
+    const tpl = templatesByLang[language] ?? FALLBACK_TEMPLATES[language] ?? '';
+    setFullCodeByLang(prev => ({ ...prev, [language]: tpl }));
   };
 
   const handleAddTestCase = () => {
@@ -206,17 +258,6 @@ const ProblemWorkspace = () => {
       setActiveCaseId(filtered[0].id);
     }
   };
-
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
-    return {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
-    };
-  };
-
-  const getBaseUrl = () =>
-    BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
 
   const handleRun = async () => {
     if (isRunning || isSubmitting) return;
@@ -292,6 +333,9 @@ const ProblemWorkspace = () => {
         });
       } else {
         setSubmitResult(data);
+        if (data.allPassed) {
+          setSolvedLangs(prev => new Set(prev).add(language.toLowerCase()));
+        }
       }
     } catch (err) {
       setSubmitResult({
@@ -316,6 +360,11 @@ const ProblemWorkspace = () => {
         <div className="hidden sm:flex items-center gap-2 font-semibold text-gray-700 dark:text-gray-200 truncate">
           <LayoutTemplate size={18} className="text-blue-500 shrink-0" />
           <span className="truncate">{problemTitle}</span>
+          {solvedLangs.size > 0 && (
+            <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 shrink-0">
+              <CheckCircle2 size={12} /> Solved
+            </span>
+          )}
         </div>
 
         <div className="flex flex-1 sm:flex-none justify-start sm:justify-center items-center gap-2 sm:gap-3 ml-2 sm:ml-0">
@@ -464,16 +513,34 @@ const ProblemWorkspace = () => {
               <Panel defaultSize={bottomPanelOpen ? 60 : 100} minSize={20}>
                 <div className="h-full flex flex-col bg-white dark:bg-[#12141C] relative">
                   <div className="h-10 shrink-0 flex items-center justify-between px-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0B0D14]">
-                    <span className="font-medium text-sm text-gray-600 dark:text-gray-300">Code Editor</span>
-                    <button
-                      type="button"
-                      onClick={() => setHideMain(prev => !prev)}
-                      className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded bg-gray-200/80 dark:bg-[#1A1D24] hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 transition-colors"
-                      title="Toggle visibility of main method / entry wrapper"
-                    >
-                      {hideMain ? <Eye size={13} /> : <EyeOff size={13} />}
-                      {hideMain ? 'Show Main' : 'Hide Main'}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm text-gray-600 dark:text-gray-300">Code Editor</span>
+                      {isCurrentLangSolved && (
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 font-medium">
+                          Loaded Accepted Code
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleResetToTemplate}
+                        className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-gray-200/80 dark:bg-[#1A1D24] hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 transition-colors"
+                        title="Reset editor to starter template"
+                      >
+                        <RotateCcw size={12} />
+                        Template
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHideMain(prev => !prev)}
+                        className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded bg-gray-200/80 dark:bg-[#1A1D24] hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 transition-colors"
+                        title="Toggle visibility of main method / entry wrapper"
+                      >
+                        {hideMain ? <Eye size={13} /> : <EyeOff size={13} />}
+                        {hideMain ? 'Show Main' : 'Hide Main'}
+                      </button>
+                    </div>
                   </div>
                   <div className="flex-1 relative min-h-0">
                     <Editor
