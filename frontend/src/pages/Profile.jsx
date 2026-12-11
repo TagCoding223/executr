@@ -134,6 +134,34 @@ const Profile = () => {
         );
     }
 
+    const formatSubmissionTime = (timestamp) => {
+        if (!timestamp) return 'No date available';
+
+        const submissionDate = new Date(timestamp);
+        const now = new Date();
+
+        // Calculate the difference in hours
+        const diffInMs = now - submissionDate;
+        const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
+
+        // If it's 6 or more hours old, show the actual date/time
+        if (diffInHours >= 6) {
+            return submissionDate.toLocaleString('en-IN', {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+            });
+        }
+
+        // If it's less than 1 hour old, you can show minutes instead of "0 hours ago"
+        if (diffInHours < 1) {
+            const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
+            return diffInMinutes <= 0 ? 'Just now' : `${diffInMinutes}m ago`;
+        }
+
+        // Otherwise, show x hours ago
+        return `${diffInHours}h ago`;
+    };
+
     return (
         <div className="min-h-screen bg-gray-50 dark:bg-[#0B0D14] text-gray-900 dark:text-gray-100 font-sans transition-colors duration-200 py-8">
             <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -320,7 +348,7 @@ const Profile = () => {
                                                             {submission.title}
                                                         </p>
                                                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
-                                                            <span>{new Date(submission.time).toLocaleString()}</span>
+                                                            <span>{formatSubmissionTime(submission.time)}</span>
                                                             <span>•</span>
                                                             <span className="font-mono">{submission.language}</span>
                                                             <span>•</span>
