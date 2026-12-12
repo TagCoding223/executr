@@ -41,11 +41,15 @@ public class UserService {
                     defaultStats.setMediumSolved(0);
                     defaultStats.setHardSolved(0);
                     defaultStats.setTotalSolved(0);
-                    defaultStats.setGlobalRank(9999);
+
+                    int initialRank = (int) userStatsRepository.countByScoreGreaterThan(0) + 1;
+                    defaultStats.setGlobalRank(initialRank);
+                    defaultStats.setScore(0);
                     
-                    // Attach to parent and save via userRepository to let CascadeType.ALL handle @MapsId
+                    // Attach to parent and save via userRepository to let CascadeType.ALL handle
+                    // @MapsId
                     user.setStats(defaultStats);
-                    userRepository.save(user); 
+                    userRepository.save(user);
                     return defaultStats;
                 });
 
@@ -58,9 +62,12 @@ public class UserService {
         response.setName(user.getUsername());
         response.setUsername("@" + user.getUsername());
         response.setEmail(user.getEmail());
-        response.setJoinDate(user.getCreatedAt() != null ? "Joined " + user.getCreatedAt().format(DateTimeFormatter.ofPattern("MMMM yyyy")) : "Joined recently");
+        response.setJoinDate(user.getCreatedAt() != null
+                ? "Joined " + user.getCreatedAt().format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+                : "Joined recently");
         response.setLocation(user.getLocation() != null ? user.getLocation() : "Remote / India");
-        response.setAvatar(user.getAvatarUrl() != null ? user.getAvatarUrl() : "https://api.dicebear.com/7.x/avataaars/svg?seed=" + user.getUsername());
+        response.setAvatar(user.getAvatarUrl() != null ? user.getAvatarUrl()
+                : "https://api.dicebear.com/7.x/avataaars/svg?seed=" + user.getUsername());
 
         UserProfileResponse.StatsDto statsDto = new UserProfileResponse.StatsDto();
         statsDto.setRank(stats.getGlobalRank());

@@ -28,4 +28,9 @@ public interface UserStatsRepository extends JpaRepository<UserStats, Long> {
     long countActiveUsersAhead(@Param("score") int score, @Param("streak") int streak);
 
     long countByScoreGreaterThan(int score);
+
+    List<UserStats> findAllByOrderByScoreDescUserIdAsc();
+
+    @Query("SELECT COUNT(u) FROM UserStats u WHERE u.score > :score")
+    long countUsersWithHigherScore(@Param("score") int score);
 }
