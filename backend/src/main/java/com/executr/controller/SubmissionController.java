@@ -3,6 +3,7 @@ package com.executr.controller;
 import com.executr.dto.response.AcceptedCodeResponse;
 import com.executr.dto.response.LastSolvedProblemResponse;
 import com.executr.dto.response.SolvedProblemsResponse;
+import com.executr.dto.response.StreakResponse;
 import com.executr.service.SubmissionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -31,14 +32,12 @@ public class SubmissionController {
     public ResponseEntity<AcceptedCodeResponse> getAcceptedCode(
             @PathVariable Long problemId,
             @RequestParam(required = false) String language,
-            Authentication authentication
-    ) {
+            Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
             return ResponseEntity.ok(AcceptedCodeResponse.notSolved(language));
         }
         return ResponseEntity.ok(
-                submissionService.getAcceptedCode(authentication.getName(), problemId, language)
-        );
+                submissionService.getAcceptedCode(authentication.getName(), problemId, language));
     }
 
     @GetMapping("/user/last-solved")
@@ -49,5 +48,13 @@ public class SubmissionController {
         return submissionService.getLastSolvedProblemByEmail(authentication.getName())
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/user/streak")
+    public ResponseEntity<StreakResponse> getUserStreak(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated() || authentication.getName() == null) {
+            return ResponseEntity.ok(new StreakResponse(0, false, null));
+        }
+        return ResponseEntity.ok(submissionService.getStreakByEmail(authentication.getName()));
     }
 }

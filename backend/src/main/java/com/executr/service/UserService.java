@@ -133,4 +133,6 @@ public class UserService {
         // Return the fresh, fully populated profile response
         return getUserProfile(user.getEmail());
     }
+
+    
 }

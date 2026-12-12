@@ -2,6 +2,7 @@ package com.executr.service;
 
 import com.executr.dto.response.AcceptedCodeResponse;
 import com.executr.dto.response.LastSolvedProblemResponse;
+import com.executr.dto.response.StreakResponse;
 import com.executr.entity.Problem;
 import com.executr.entity.Submission;
 import com.executr.entity.User;
@@ -144,5 +145,14 @@ public class SubmissionService {
     private User getUserByEmail(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
+    }
+
+    @Transactional(readOnly = true)
+    public StreakResponse getStreakByEmail(String email) {
+        User user = getUserByEmail(email);
+        return new StreakResponse(
+                user.getStreak(),
+                user.isActive(),
+                user.getLastAttemptAt());
     }
 }
