@@ -6,16 +6,19 @@ import App from './App.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { NotificationProvider } from './components/shared/NotificationProvider.jsx';
+import { StreakProvider } from './context/StreakContext.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_KEY}>
       <BrowserRouter>
-        <NotificationProvider>
-          <ThemeProvider>
-            <App />
-          </ThemeProvider>
-        </NotificationProvider>
+        <StreakProvider>
+          <NotificationProvider>
+            <ThemeProvider>
+              <App />
+            </ThemeProvider>
+          </NotificationProvider>
+        </StreakProvider>
       </BrowserRouter>
     </GoogleOAuthProvider>
   </StrictMode>,
