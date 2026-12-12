@@ -1,5 +1,6 @@
 package com.executr.entity;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -17,14 +18,20 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-@Entity 
+@Entity
 @Data
-@Table(name = "users")
-public class User implements UserDetails{
+@Table(
+    name = "users",
+    indexes = {
+        @Index(name = "idx_users_active_last_attempt", columnList = "active, last_attempt_at")
+    }
+)
+public class User implements UserDetails {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -35,12 +42,20 @@ public class User implements UserDetails{
     @Column(unique = true, nullable = false)
     private String email;
 
-    // Added for Spring Security compatibility (even if using OAuth primarily)
     private String password;
 
     private String location;
-    
+
     private String avatarUrl;
+
+    @Column(nullable = false)
+    private boolean active = true;
+
+    @Column(nullable = false)
+    private int streak = 0;
+
+    @Column(name = "last_attempt_at")
+    private LocalDateTime lastAttemptAt;
 
     public enum Role {
         USER,
@@ -54,9 +69,34 @@ public class User implements UserDetails{
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    // One-to-One mapping to the highly optimized stats table
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private UserStats stats;
+
+    /**
+     * Marks user active and updates daily streak based on previous attempt date.
+     */
+    public void recordAttempt(LocalDateTime attemptTime) {
+        LocalDateTime now = attemptTime != null ? attemptTime : LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+
+        if (this.lastAttemptAt == null) {
+            this.streak = 1;
+        } else {
+            LocalDate lastDate = this.lastAttemptAt.toLocalDate();
+            if (lastDate.equals(today)) {
+                if (this.streak <= 0) {
+                    this.streak = 1;
+                }
+            } else if (lastDate.plusDays(1).equals(today)) {
+                this.streak = Math.max(1, this.streak + 1);
+            } else {
+                this.streak = 1;
+            }
+        }
+
+        this.lastAttemptAt = now;
+        this.active = true;
+    }
 
     // ========================================================================
     // Spring Security UserDetails Methods
@@ -64,7 +104,6 @@ public class User implements UserDetails{
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        // Dynamically assign the role based on the database field
         return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
     }
 
@@ -75,19 +114,17 @@ public class User implements UserDetails{
 
     @Override
     public String getUsername() {
-        // Since we lookup users by email in ApplicationConfig, we return email here.
-        // This ensures the JWT subject maps perfectly to the UserDetailsService.
         return email;
     }
 
     @Override
     public boolean isAccountNonExpired() {
-        return true; // Set to false if you want to implement account expiration
+        return true;
     }
 
     @Override
     public boolean isAccountNonLocked() {
-        return true; // Set to false if you want to implement ban/lock logic
+        return true;
     }
 
     @Override
@@ -97,6 +134,6 @@ public class User implements UserDetails{
 
     @Override
     public boolean isEnabled() {
-        return true; // Set to false for email verification flows
+        return true;
     }
 }
