@@ -8,11 +8,12 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface SubmissionRepository extends JpaRepository<Submission, Long> {
 
     boolean existsByUserIdAndProblemIdAndStatus(
-            Long userId,
+            UUID userId,
             Long problemId,
             Submission.Status status
     );
@@ -23,27 +24,27 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
             WHERE s.user.id = :userId
               AND s.status = com.executr.entity.Submission$Status.ACCEPTED
             """)
-    List<Long> findDistinctSolvedProblemIdsByUserId(@Param("userId") Long userId);
+    List<Long> findDistinctSolvedProblemIdsByUserId(@Param("userId") UUID userId);
 
     Optional<Submission> findFirstByUserIdAndProblemIdAndLanguageIgnoreCaseAndStatusOrderBySubmittedAtDescIdDesc(
-            Long userId,
+            UUID userId,
             Long problemId,
             String language,
             Submission.Status status
     );
 
     Optional<Submission> findFirstByUserIdAndProblemIdAndStatusOrderBySubmittedAtDescIdDesc(
-            Long userId,
+            UUID userId,
             Long problemId,
             Submission.Status status
     );
 
     Optional<Submission> findFirstByUserIdAndStatusOrderBySubmittedAtDescIdDesc(
-            Long userId,
+            UUID userId,
             Submission.Status status
     );
 
-    List<Submission> findByUserIdOrderBySubmittedAtDescIdDesc(Long userId, Pageable pageable);
+    List<Submission> findByUserIdOrderBySubmittedAtDescIdDesc(UUID userId, Pageable pageable);
 
     /**
      * Checks how many times a user has successfully solved a specific problem.
@@ -51,7 +52,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
      * making this query virtually instantaneous even with millions of rows.
      */
     @Query("SELECT COUNT(s) FROM Submission s WHERE s.user.id = :userId AND s.problem.id = :problemId AND s.status = 'ACCEPTED'")
-    long countSuccessfulSubmissions(@Param("userId") Long userId, @Param("problemId") Long problemId);
+    long countSuccessfulSubmissions(@Param("userId") UUID userId, @Param("problemId") Long problemId);
 
     /**
      * Fetches recent submissions for the Profile page.
@@ -59,7 +60,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
      * Without JOIN FETCH, rendering a list of 5 submissions would trigger 1 query for submissions + 5 separate queries for problem titles (N+1 issue).
      */
     @Query("SELECT s FROM Submission s JOIN FETCH s.problem WHERE s.user.id = :userId ORDER BY s.submittedAt DESC")
-    List<Submission> findRecentSubmissionsByUserId(@Param("userId") Long userId, Pageable pageable);
+    List<Submission> findRecentSubmissionsByUserId(@Param("userId") UUID userId, Pageable pageable);
 
-    List<Submission> findTop10ByUserIdOrderBySubmittedAtDesc(Long userId);
+    List<Submission> findTop10ByUserIdOrderBySubmittedAtDesc(UUID userId);
 }
