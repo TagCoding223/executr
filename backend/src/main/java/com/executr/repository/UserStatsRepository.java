@@ -7,10 +7,11 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
-public interface UserStatsRepository extends JpaRepository<UserStats, Long> {
+public interface UserStatsRepository extends JpaRepository<UserStats, UUID> {
 
-    Optional<UserStats> findByUserId(Long userId);
+    Optional<UserStats> findByUserId(UUID userId);
 
     @Query("""
             SELECT s FROM UserStats s

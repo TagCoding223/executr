@@ -1,5 +1,7 @@
 package com.executr.entity;
 
+import java.util.UUID;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -21,7 +23,8 @@ import lombok.Data;
 )
 public class UserStats {
     @Id
-    private Long userId;
+    @Column(columnDefinition = "BINARY(16)")
+    private UUID userId;
 
     @OneToOne
     @MapsId

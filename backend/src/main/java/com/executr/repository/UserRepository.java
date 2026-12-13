@@ -8,13 +8,16 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
-public interface UserRepository extends JpaRepository<User, Long> {
+public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByUsername(String username);
     
     Optional<User> findByEmail(String email);
     
     boolean existsByUsername(String username);
+
+    Optional<User> findById(UUID id);
 
     @Query("""
             SELECT u FROM User u
