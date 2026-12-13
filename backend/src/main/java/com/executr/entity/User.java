@@ -39,7 +39,7 @@ public class User implements UserDetails {
     private UUID id = UuidV7Generator.generate();
 
     @Column(unique = true, nullable = false)
-    private String username;
+    private String profileUsername;
 
     @Column(unique = true, nullable = false)
     private String email;
@@ -126,7 +126,7 @@ public class User implements UserDetails {
 
     @Override
     public String getUsername() {
-        return email;
+        return id.toString();
     }
 
     @Override
