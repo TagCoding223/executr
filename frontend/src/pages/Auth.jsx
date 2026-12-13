@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
-
+import backgroundImage from '../assets/auth_side_bg.webp';
 
 
 const Auth = () => {
@@ -47,7 +47,8 @@ const Auth = () => {
       {/* Left Panel - Image Background (Desktop Only) */}
       <div
         className="hidden lg:flex lg:w-1/2 relative bg-cover bg-center"
-        style={{ backgroundImage: "url('/auth_side_bg.webp')" }}
+        // style={{ backgroundImage: "url('/auth_side_bg.webp')" }} when in public folder
+        style={{backgroundImage: `url(${backgroundImage})`}}
       >
         {/* Gradient Overlay for text readability */}
         <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/40 to-black/30 dark:from-black/90 dark:via-black/60 dark:to-black/50"></div>
