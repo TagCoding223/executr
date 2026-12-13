@@ -17,10 +17,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
-// @CrossOrigin(origins = "http://localhost:5173")
 @RequiredArgsConstructor
 public class ExecutionController {
 
@@ -61,7 +61,7 @@ public class ExecutionController {
         problemService.recordSubmissionOutcome(request.getProblemId(), response.isAllPassed());
 
         if (authentication != null && authentication.isAuthenticated() && authentication.getName() != null) {
-            userRepository.findByEmail(authentication.getName()).ifPresent((User user) ->
+            userRepository.findById(UUID.fromString(authentication.getName())).ifPresent((User user) ->
                     submissionService.recordSubmission(
                             user,
                             problem,

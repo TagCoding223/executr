@@ -11,6 +11,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.UUID;
+
 @Configuration
 @RequiredArgsConstructor
 public class ApplicationConfig {
@@ -19,12 +21,17 @@ public class ApplicationConfig {
 
     @Bean
     public UserDetailsService userDetailsService() {
-        // Assuming email is used as the primary username for authentication
-        return username -> userRepository.findByEmail(username)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        return subject -> {
+            try {
+                UUID userId = UUID.fromString(subject);
+                return userRepository.findById(userId)
+                        .orElseThrow(() -> new UsernameNotFoundException("User not found with id: " + subject));
+            } catch (IllegalArgumentException ex) {
+                throw new UsernameNotFoundException("Invalid user identifier in token: " + subject, ex);
+            }
+        };
     }
 
-    // Optional: Add this if you ever plan to do standard Email/Password logins
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -32,12 +39,8 @@ public class ApplicationConfig {
 
     @Bean
     public AuthenticationProvider authenticationProvider() {
-        // In Spring Security 7, UserDetailsService must be injected via constructor
         DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService());
-        
-        // Ensure the password encoder is set (even if we only use Google OAuth right now)
-        authProvider.setPasswordEncoder(passwordEncoder()); 
-        
+        authProvider.setPasswordEncoder(passwordEncoder());
         return authProvider;
     }
 }

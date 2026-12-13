@@ -44,7 +44,7 @@ public class AuthService {
         User user = userRepository.findByEmail(email).orElseGet(() -> {
             User newUser = new User();
             newUser.setEmail(email);
-            newUser.setUsername(email.split("@")[0]); 
+            newUser.setProfileUsername(email.split("@")[0]); 
             newUser.setAvatarUrl((String) payload.get("picture"));
             
             // Assign ADMIN role if the email matches the whitelist

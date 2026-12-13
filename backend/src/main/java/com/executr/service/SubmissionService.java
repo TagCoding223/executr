@@ -2,20 +2,21 @@ package com.executr.service;
 
 import com.executr.dto.response.AcceptedCodeResponse;
 import com.executr.dto.response.LastSolvedProblemResponse;
-import com.executr.dto.response.StreakResponse;
 import com.executr.entity.Problem;
 import com.executr.entity.Submission;
 import com.executr.entity.User;
 import com.executr.repository.SubmissionRepository;
 import com.executr.repository.UserRepository;
+import com.executr.repository.projection.StreakProjection;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -61,19 +62,17 @@ public class SubmissionService {
     }
 
     @Transactional(readOnly = true)
-    public List<Long> getSolvedProblemIdsByEmail(String email) {
-        User user = getUserByEmail(email);
-        return submissionRepository.findDistinctSolvedProblemIdsByUserId(user.getId());
+    public List<Long> getSolvedProblemIdsByUserId(UUID userId) {
+        return submissionRepository.findDistinctSolvedProblemIdsByUserId(userId);
     }
 
     @Transactional(readOnly = true)
-    public AcceptedCodeResponse getAcceptedCode(String email, Long problemId, String language) {
-        User user = getUserByEmail(email);
+    public AcceptedCodeResponse getAcceptedCodeByUserId(UUID userId, Long problemId, String language) {
 
         if (language != null && !language.isBlank()) {
             Optional<Submission> byLang = submissionRepository
                     .findFirstByUserIdAndProblemIdAndLanguageIgnoreCaseAndStatusOrderBySubmittedAtDescIdDesc(
-                            user.getId(),
+                            userId,
                             problemId,
                             language.trim(),
                             Submission.Status.ACCEPTED);
@@ -85,7 +84,7 @@ public class SubmissionService {
 
         return submissionRepository
                 .findFirstByUserIdAndProblemIdAndStatusOrderBySubmittedAtDescIdDesc(
-                        user.getId(),
+                        userId,
                         problemId,
                         Submission.Status.ACCEPTED)
                 .map(s -> new AcceptedCodeResponse(true, s.getLanguage(), s.getCode(), s.getSubmittedAt()))
@@ -93,11 +92,10 @@ public class SubmissionService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<LastSolvedProblemResponse> getLastSolvedProblemByEmail(String email) {
-        User user = getUserByEmail(email);
+    public Optional<LastSolvedProblemResponse> getLastSolvedProblemByUserId(UUID userId) {
         return submissionRepository
                 .findFirstByUserIdAndStatusOrderBySubmittedAtDescIdDesc(
-                        user.getId(),
+                        userId,
                         Submission.Status.ACCEPTED)
                 .map(s -> {
                     Problem p = s.getProblem();
@@ -112,11 +110,10 @@ public class SubmissionService {
     }
 
     @Transactional(readOnly = true)
-    public List<Submission> getRecentSubmissionsByEmail(String email, int limit) {
-        User user = getUserByEmail(email);
+    public List<Submission> getRecentSubmissionsByUserId(UUID userId, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 50));
         return submissionRepository.findByUserIdOrderBySubmittedAtDescIdDesc(
-                user.getId(),
+                userId,
                 PageRequest.of(0, safeLimit));
     }
 
@@ -142,17 +139,8 @@ public class SubmissionService {
         return Submission.Status.WRONG_ANSWER;
     }
 
-    private User getUserByEmail(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
-    }
-
     @Transactional(readOnly = true)
-    public StreakResponse getStreakByEmail(String email) {
-        User user = getUserByEmail(email);
-        return new StreakResponse(
-                user.getStreak(),
-                user.isActive(),
-                user.getLastAttemptAt());
+    public StreakProjection getStreakByUserId(UUID userId) {
+        return userRepository.findStreakById(userId).orElseThrow(() -> new RuntimeException("User not found."));
     }
 }

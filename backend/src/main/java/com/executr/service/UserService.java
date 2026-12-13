@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -27,10 +28,14 @@ public class UserService {
     private final SubmissionRepository submissionRepository;
     private final ProblemRepository problemRepository;
 
-    public UserProfileResponse getUserProfile(String emailOrUsername) {
-        User user = userRepository.findByEmail(emailOrUsername)
-                .or(() -> userRepository.findByUsername(emailOrUsername))
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public UserProfileResponse getUserProfile(UUID userId, User existUserObj) { // existUserObj use to prevent refetch from db
+        User user;
+        if (existUserObj == null){
+            user = userRepository.findById(userId) 
+            .orElseThrow(() -> new RuntimeException("User not found"));
+        }else{
+            user = existUserObj;
+        }
 
         // Fetch or initialize user stats safely using cascade on the User entity
         UserStats stats = userStatsRepository.findByUserId(user.getId())
@@ -60,14 +65,14 @@ public class UserService {
 
         UserProfileResponse response = new UserProfileResponse();
         response.setName(user.getUsername());
-        response.setUsername("@" + user.getUsername());
+        response.setUsername("@" + user.getProfileUsername());
         response.setEmail(user.getEmail());
         response.setJoinDate(user.getCreatedAt() != null
                 ? "Joined " + user.getCreatedAt().format(DateTimeFormatter.ofPattern("MMMM yyyy"))
                 : "Joined recently");
         response.setLocation(user.getLocation() != null ? user.getLocation() : "Remote / India");
         response.setAvatar(user.getAvatarUrl() != null ? user.getAvatarUrl()
-                : "https://api.dicebear.com/7.x/avataaars/svg?seed=" + user.getUsername());
+                : "https://api.dicebear.com/7.x/avataaars/svg?seed=" + user.getProfileUsername());
 
         UserProfileResponse.StatsDto statsDto = new UserProfileResponse.StatsDto();
         statsDto.setRank(stats.getGlobalRank());
@@ -108,19 +113,18 @@ public class UserService {
     }
 
     @Transactional
-    public UserProfileResponse updateProfile(String emailOrUsername, UserProfileUpdateDto updateDto) {
-        User user = userRepository.findByEmail(emailOrUsername)
-                .or(() -> userRepository.findByUsername(emailOrUsername))
+    public UserProfileResponse updateProfile(UUID userId, UserProfileUpdateDto updateDto) {
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         // Check if username is changing and if it is already taken by another user
         if (updateDto.getUsername() != null && !updateDto.getUsername().trim().isEmpty()) {
             String newUsername = updateDto.getUsername().trim();
             if (!newUsername.equalsIgnoreCase(user.getUsername())) {
-                if (userRepository.findByUsername(newUsername).isPresent()) {
+                if (userRepository.existsByProfileUsername(newUsername)) {
                     throw new RuntimeException("This username is already taken. Please choose another.");
                 }
-                user.setUsername(newUsername);
+                user.setProfileUsername(newUsername);
             }
         }
 
@@ -131,7 +135,7 @@ public class UserService {
         userRepository.save(user);
 
         // Return the fresh, fully populated profile response
-        return getUserProfile(user.getEmail());
+        return getUserProfile(userId, user); // because this a transaction so if anything goes wrong then rollback so if everything is fine so why we refetch complete user object again from db
     }
 
     
