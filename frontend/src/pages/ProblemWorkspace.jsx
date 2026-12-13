@@ -22,6 +22,7 @@ import {
   Eye,
   RotateCcw
 } from 'lucide-react';
+import { useStreak } from '../context/StreakContext';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
 
@@ -32,35 +33,130 @@ const FALLBACK_TEMPLATES = {
   javascript: `const fs = require('fs');\n\n// Write your solution function here\n\nfunction main() {\n    const input = fs.readFileSync(0, 'utf8').trim();\n    // Parse input and call solution function\n}\n\nmain();`
 };
 
+const MAIN_PLACEHOLDER = {
+  java: '// [main method hidden — click "Show Main" to view]',
+  cpp: '// [main() hidden — click "Show Main" to view]',
+  javascript: '// [main() hidden — click "Show Main" to view]'
+};
+
+/**
+ * Finds the exact start and end (inclusive of matching closing '}') of the main block
+ * for brace-delimited languages (java, cpp, javascript), skipping strings and comments.
+ */
+const findBraceMainSpan = (source, lang) => {
+  if (!source) return null;
+
+  const signatureRegex =
+    lang === 'java'
+      ? /public\s+static\s+void\s+main\s*\([^)]*\)/
+      : lang === 'cpp'
+      ? /\bint\s+main\s*\([^)]*\)/
+      : /\bfunction\s+main\s*\([^)]*\)/;
+
+  const sigMatch = signatureRegex.exec(source);
+  if (!sigMatch) return null;
+
+  const startIndex = sigMatch.index;
+  let i = sigMatch.index + sigMatch[0].length;
+
+  // Advance to the opening '{' of main
+  while (i < source.length && source[i] !== '{') {
+    if (source[i] === ';') return null; // Forward declaration, not a body
+    i++;
+  }
+  if (i >= source.length || source[i] !== '{') return null;
+
+  let depth = 0;
+  let inSingleQuote = false;
+  let inDoubleQuote = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (; i < source.length; i++) {
+    const ch = source[i];
+    const next = source[i + 1];
+
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i++;
+      }
+      continue;
+    }
+    if (inSingleQuote) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === "'") {
+        inSingleQuote = false;
+      }
+      continue;
+    }
+    if (inDoubleQuote) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === '"') {
+        inDoubleQuote = false;
+      }
+      continue;
+    }
+
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i++;
+      continue;
+    }
+    if (ch === "'") {
+      inSingleQuote = true;
+      continue;
+    }
+    if (ch === '"') {
+      inDoubleQuote = true;
+      continue;
+    }
+
+    if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        return { start: startIndex, end: i + 1 };
+      }
+    }
+  }
+
+  return null;
+};
+
 const stripMainBlock = (source, lang) => {
   if (!source) return '';
-  if (lang === 'java') {
-    return source
-      .replace(/public\s+static\s+void\s+main\s*\([\s\S]*?\n\s*\}/m, '// [main method hidden — click "Show Main" to view]')
-      .trim();
-  }
+
   if (lang === 'python') {
     return source
       .replace(/def\s+main\s*\([\s\S]*?(?=\nif\s+__name__\s*==|$)/m, '# [main() hidden — click "Show Main" to view]\n')
       .replace(/if\s+__name__\s*==\s*['"]__main__['"]\s*:[\s\S]*$/m, '')
       .trim();
   }
-  if (lang === 'cpp') {
-    return source
-      .replace(/int\s+main\s*\([\s\S]*$/m, '// [main() hidden — click "Show Main" to view]')
-      .trim();
-  }
-  if (lang === 'javascript') {
-    return source
-      .replace(/function\s+main\s*\([\s\S]*$/m, '// [main() hidden — click "Show Main" to view]')
-      .trim();
-  }
-  return source;
+
+  const span = findBraceMainSpan(source, lang);
+  if (!span) return source;
+
+  const placeholder = MAIN_PLACEHOLDER[lang] || '// [main hidden — click "Show Main" to view]';
+  return `${source.slice(0, span.start)}${placeholder}${source.slice(span.end)}`;
 };
 
 const ProblemWorkspace = () => {
   const { id } = useParams();
   const isAuthenticated = !!localStorage.getItem('token');
+  const { refreshStreak } = useStreak();
 
   const [problem, setProblem] = useState(null);
   const [isLoadingProblem, setIsLoadingProblem] = useState(true);
@@ -230,13 +326,24 @@ const ProblemWorkspace = () => {
 
   const handleEditorChange = (val) => {
     const nextVal = val ?? '';
-    if (hideMain) {
-      const mainMatchJava = currentFullCode.match(/public\s+static\s+void\s+main\s*\([\s\S]*?\n\s*\}/m);
-      if (language === 'java' && mainMatchJava) {
-        setFullCodeByLang(prev => ({ ...prev, java: `${nextVal}\n\n${mainMatchJava[0]}` }));
+
+    if (hideMain && language !== 'python') {
+      const placeholder = MAIN_PLACEHOLDER[language] || '// [main hidden — click "Show Main" to view]';
+      const placeholderIdx = nextVal.indexOf(placeholder);
+      const originalSpan = findBraceMainSpan(currentFullCode, language);
+
+      if (placeholderIdx !== -1 && originalSpan) {
+        const beforeMain = nextVal.slice(0, placeholderIdx);
+        const afterMain = nextVal.slice(placeholderIdx + placeholder.length);
+        const originalMainBlock = currentFullCode.slice(originalSpan.start, originalSpan.end);
+        setFullCodeByLang(prev => ({
+          ...prev,
+          [language]: `${beforeMain}${originalMainBlock}${afterMain}`
+        }));
         return;
       }
     }
+
     setFullCodeByLang(prev => ({ ...prev, [language]: nextVal }));
   };
 
@@ -337,6 +444,7 @@ const ProblemWorkspace = () => {
         if (data.allPassed) {
           setSolvedLangs(prev => new Set(prev).add(language.toLowerCase()));
         }
+        await refreshStreak();
       }
     } catch (err) {
       setSubmitResult({
@@ -404,7 +512,6 @@ const ProblemWorkspace = () => {
             {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
             Submit
           </button>
-
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
