@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getJwtPayload } from '../components/RouteGuards';
+import { Flame } from 'lucide-react';
+import { useStreak } from '../context/StreakContext';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
 
@@ -28,6 +30,7 @@ const Profile = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isAdmin, setIsAdmin] = useState(false);
+    const { streak, active } = useStreak();
 
     useEffect(() => {
         const payload = getJwtPayload();
@@ -230,6 +233,21 @@ const Profile = () => {
                             </div>
                             <div className="p-3 bg-yellow-100 dark:bg-yellow-900/20 rounded-lg text-yellow-600 dark:text-yellow-500">
                                 <Trophy size={24} />
+                            </div>
+                        </div>
+
+                        <div className="bg-white dark:bg-[#12141C] border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm p-6 flex items-center justify-between">
+                            <div>
+                                <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Current Streak</p>
+                                <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                                    {streak} {streak === 1 ? 'Day' : 'Days'}
+                                </p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                    {active ? 'Active' : 'Inactive'}
+                                </p>
+                            </div>
+                            <div className="p-3 bg-orange-100 dark:bg-orange-900/20 rounded-lg text-orange-600 dark:text-orange-400">
+                                <Flame size={24} />
                             </div>
                         </div>
 
