@@ -2,13 +2,9 @@ import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Outlet } from 'react-router-dom';
 
 // components import
-import { PrivateRoute, PublicRoute, AdminRoute } from './components/RouteGuards';
+import { PrivateRoute, GuestRoute , AdminRoute } from './components/RouteGuards';
 import TopLoadingBar from './components/shared/TopLoadingBar';
 import Navbar from './components/shared/Navbar';
-
-// pages
-
-
 
 // Dynamically import pages using React.lazy
 const Home = lazy(() => import('./pages/Home'));
@@ -37,7 +33,7 @@ function App() {
     <Suspense fallback={<TopLoadingBar />}>
       <Routes>
         {/* Strictly Public Routes (Only accessible when logged OUT) */}
-        <Route element={<PublicRoute />}>
+        <Route element={<GuestRoute />}>
           <Route path="/auth" element={<Auth />} />
         </Route>
 
@@ -60,7 +56,7 @@ function App() {
         {/* Admin Routes */}
         <Route element={<MainLayout />}>
           <Route element={<AdminRoute />}>
-            <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="/admin" element={<AdminDashboard />} /> {/* this take place of outlet in RouteGuards */}
             <Route path="/admin/proposal/:id" element={<AdminProposalReview />} />
           </Route>
         </Route>

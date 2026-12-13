@@ -32,8 +32,9 @@ export const PrivateRoute = () => {
   return isTokenValid() ? <Outlet /> : <Navigate to="/auth" replace />;
 };
 
-export const PublicRoute = () => {
-  return isTokenValid() ? <Navigate to="/" replace /> : <Outlet />;
+// those hide public auth page from authenticated users (like auth page never open by already login user)
+export const GuestRoute  = () => { // also use name RedirectIfAuthenticated
+  return isTokenValid() ? <Navigate to="/" replace /> : <Outlet />; // prevent to open auth page if login already
 };
 
 // Admin Guard
