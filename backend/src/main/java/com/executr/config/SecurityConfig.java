@@ -39,8 +39,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**").permitAll() // Public login/signup
                 .requestMatchers("/api/user/**").authenticated()
-                .requestMatchers("/api/excute").permitAll()
-                .requestMatchers("/api/submti").permitAll()
+                .requestMatchers("/api/execute").permitAll()
                 .requestMatchers("/api/problems/**").permitAll() // Public problem directory
                 // Lock down all admin endpoints
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
