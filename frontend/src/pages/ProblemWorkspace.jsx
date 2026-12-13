@@ -60,6 +60,7 @@ const stripMainBlock = (source, lang) => {
 
 const ProblemWorkspace = () => {
   const { id } = useParams();
+  const isAuthenticated = !!localStorage.getItem('token');
 
   const [problem, setProblem] = useState(null);
   const [isLoadingProblem, setIsLoadingProblem] = useState(true);
@@ -396,12 +397,14 @@ const ProblemWorkspace = () => {
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={isBusy}
-            className="flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-md font-medium transition-colors shadow-sm text-sm"
+            disabled={isBusy || !isAuthenticated}
+            className="flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-md font-medium transition-colors shadow-sm text-sm disabled:cursor-not-allowed"
+            title={isAuthenticated ? 'Submit your solution' : 'Login first to submit your solution'}
           >
             {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
             Submit
           </button>
+
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
