@@ -41,7 +41,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/user/**").authenticated()
                 .requestMatchers("/api/excute").permitAll()
                 .requestMatchers("/api/submti").permitAll()
-                .requestMatchers("/api/problems/public/**").permitAll() // Public problem directory
+                .requestMatchers("/api/problems/**").permitAll() // Public problem directory
                 // Lock down all admin endpoints
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 // All other endpoints require a valid JWT
