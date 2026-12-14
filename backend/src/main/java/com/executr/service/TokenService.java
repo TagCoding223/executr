@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -136,7 +137,7 @@ public class TokenService {
     }
 
     @Transactional
-    public void revokeAllUserSessions(java.util.UUID userId) {
+    public void revokeAllUserSessions(UUID userId) {
         refreshTokenRepository.revokeAllByUserId(userId);
     }
 
