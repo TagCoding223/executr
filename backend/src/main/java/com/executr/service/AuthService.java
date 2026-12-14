@@ -2,34 +2,40 @@ package com.executr.service;
 
 import com.executr.entity.User;
 import com.executr.repository.UserRepository;
-import com.executr.security.JwtService;
+import com.executr.service.TokenService.TokenPair;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
 
     private final UserRepository userRepository;
-    private final JwtService jwtService;
+    private final TokenService tokenService;
 
     @Value("${spring.security.oauth2.client.registration.google.client-id}")
     private String googleClientId;
 
-    @Value("${app.security.admin-email:your-email@gmail.com}") 
+    @Value("${app.security.admin-email:your-email@gmail.com}")
     private String adminEmail;
 
-    public String authenticateWithGoogle(String googleToken) throws Exception {
-        GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), new GsonFactory())
+    public TokenPair authenticateWithGoogle(
+            String googleToken,
+            String deviceId,
+            HttpServletRequest request
+    ) throws Exception {
+        GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
+                new NetHttpTransport(),
+                new GsonFactory()
+        )
                 .setAudience(Collections.singletonList(googleClientId))
                 .build();
 
@@ -44,23 +50,31 @@ public class AuthService {
         User user = userRepository.findByEmail(email).orElseGet(() -> {
             User newUser = new User();
             newUser.setEmail(email);
-            newUser.setProfileUsername(email.split("@")[0]); 
+            newUser.setProfileUsername(email.split("@")[0]);
             newUser.setAvatarUrl((String) payload.get("picture"));
-            
-            // Assign ADMIN role if the email matches the whitelist
+            newUser.setActive(true);
+
             if (email.equalsIgnoreCase(adminEmail)) {
                 newUser.setRole(User.Role.ADMIN);
             } else {
                 newUser.setRole(User.Role.USER);
             }
-            
+
             return userRepository.save(newUser);
         });
 
-        // Add the role to the JWT claims so the React frontend knows the user's role
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("role", user.getRole().name());
-        
-        return jwtService.generateToken(claims, user);
+        return tokenService.issueTokenPair(user, request, deviceId);
+    }
+
+    public TokenPair refreshToken(
+            String rawRefreshToken,
+            String deviceId,
+            HttpServletRequest request
+    ) {
+        return tokenService.rotateRefreshToken(rawRefreshToken, request, deviceId);
+    }
+
+    public void logout(String rawRefreshToken) {
+        tokenService.revokeByRawToken(rawRefreshToken);
     }
 }
