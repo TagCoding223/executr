@@ -25,12 +25,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final UserDetailsService userDetailsService;
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) 
-            throws ServletException, IOException {
-        
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain
+    ) throws ServletException, IOException {
+
         final String authHeader = request.getHeader("Authorization");
-        
-        // 1. Check for the Bearer token
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
@@ -40,15 +41,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         try {
             final String username = jwtService.extractUsername(jwt);
+            final String deviceId = DeviceFingerprintUtil.extractDeviceId(request, null);
+            final String fingerprintHash = DeviceFingerprintUtil.computeFingerprintHash(request, deviceId);
 
-            // 2. If we have a username and the user is not yet authenticated
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
 
-                // 3. Validate the token
-                if (jwtService.isTokenValid(jwt, userDetails)) {
-                    
-                    // 4. Create the Principal object and set it in the context
+                if (jwtService.isAccessTokenValid(jwt, userDetails, deviceId, fingerprintHash)) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails, null, userDetails.getAuthorities()
                     );
@@ -57,13 +56,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (ExpiredJwtException e) {
-            // Token is expired. Let the context remain empty to return a 403.
-            logger.warn("JWT token is expired: " + e.getMessage());
+            logger.warn("Access token is expired: " + e.getMessage());
         } catch (JwtException e) {
-            // Token is invalid/malformed. 
-            logger.warn("Invalid JWT token: " + e.getMessage());
+            logger.warn("Invalid access token: " + e.getMessage());
         }
-        
+
         filterChain.doFilter(request, response);
     }
 }
