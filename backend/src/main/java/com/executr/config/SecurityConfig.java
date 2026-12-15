@@ -29,32 +29,30 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            // Disable CSRF since we are using stateless JWTs
-            .csrf(csrf -> csrf.disable())
-            
-            // Enable CORS to allow your React Vite frontend to communicate with this API
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-            
-            // Define URL routing authorizations
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/**").permitAll() // Public login/signup
-                .requestMatchers("/api/user/**").authenticated()
-                .requestMatchers("/api/execute").permitAll()
-                .requestMatchers("/api/problems/**").permitAll() // Public problem directory
-                // Lock down all admin endpoints
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                // All other endpoints require a valid JWT
-                .anyRequest().authenticated()
-            )
-            
-            // Set session management to Stateless
-            .sessionManagement(session -> session
-                .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-            )
-            
-            // Add our custom JWT filter BEFORE the standard Username/Password filter
-            .authenticationProvider(authenticationProvider)
-            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                // Disable CSRF since we are using stateless JWTs
+                .csrf(csrf -> csrf.disable())
+
+                // Enable CORS to allow your React Vite frontend to communicate with this API
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+
+                // Define URL routing authorizations
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/auth/**").permitAll() // Public login/signup
+                        .requestMatchers("/api/user/**").authenticated()
+                        .requestMatchers("/api/execute").permitAll()
+                        .requestMatchers("/api/problems/**").permitAll() // Public problem directory
+                        // Lock down all admin endpoints
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // All other endpoints require a valid JWT
+                        .anyRequest().authenticated())
+
+                // Set session management to Stateless
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+
+                // Add our custom JWT filter BEFORE the standard Username/Password filter
+                .authenticationProvider(authenticationProvider)
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
@@ -65,12 +63,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        // Assuming your React Vite frontend runs on 5173
-        configuration.setAllowedOrigins(List.of(frontendURL)); 
+        configuration.setAllowedOrigins(List.of(frontendURL)); // e.g., http://localhost:5173
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Device-Id"));
         configuration.setAllowCredentials(true);
-        
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;

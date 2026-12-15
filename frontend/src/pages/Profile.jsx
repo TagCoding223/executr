@@ -18,6 +18,8 @@ import { Link } from 'react-router-dom';
 import { getJwtPayload } from '../components/RouteGuards';
 import { Flame } from 'lucide-react';
 import { useStreak } from '../context/StreakContext';
+import { Fetch, getDeviceId, getAccessToken } from '../api/httpClient';
+import { useNavigate } from 'react-router-dom';
 
 const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
 
@@ -25,6 +27,7 @@ const getBaseUrl = () =>
     BACKEND_BASE_URL?.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL || 'http://localhost:8080'}/`;
 
 const Profile = () => {
+    const navigate = useNavigate();
     const [userData, setUserData] = useState(null);
     const [lastSolved, setLastSolved] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -39,13 +42,16 @@ const Profile = () => {
         }
 
         const fetchProfileAndLastSolved = async () => {
-            const token = localStorage.getItem('token');
-            const headers = { Authorization: `Bearer ${token}` };
 
             try {
+
+                if(!getAccessToken()){
+                    navigate('/auth');
+                }
+
                 const [profileRes, lastSolvedRes] = await Promise.all([
-                    fetch(`${getBaseUrl()}api/user/profile`, { headers }),
-                    fetch(`${getBaseUrl()}api/user/last-solved`, { headers })
+                    Fetch('api/user/profile'),
+                    Fetch('api/user/last-solved')
                 ]);
 
                 if (profileRes.ok) {
@@ -72,14 +78,13 @@ const Profile = () => {
     }, []);
 
     const handleProfileUpdate = async (updatedData) => {
-        const token = localStorage.getItem('token');
         try {
-            const response = await fetch(`${getBaseUrl()}api/user/profile`, {
+
+            if(!getAccessToken()){
+                navigate('/auth');
+            }
+            const response = await Fetch('api/user/profile', {
                 method: 'PUT',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
                 body: JSON.stringify({
                     username: updatedData.username,
                     location: updatedData.address

@@ -1,39 +1,45 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import backgroundImage from '../assets/auth_side_bg.webp';
-
+import { Fetch, getDeviceId, setAccessToken } from '../api/httpClient';
+import { useNavigate } from 'react-router-dom';
 
 const Auth = () => {
-  const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
-  const navigate = useNavigate();
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const navigate = useNavigate();
 
   const handleGoogleLogin = async (credentialResponse) => {
     setIsLoading(true);
     setError('');
 
     try {
-      const response = await fetch(BACKEND_BASE_URL + 'api/auth/google', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
+      const response = await Fetch(
+        'api/auth/google',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            token: credentialResponse.credential,
+            deviceId: getDeviceId()
+          })
         },
-        body: JSON.stringify({ token: credentialResponse.credential }),
-      });
+        { allowRefresh: false, redirectOnAuthFail: false }
+      );
 
       if (!response.ok) {
-        throw new Error('Failed to authenticate with the server.');
+        const msg = await response.text();
+        throw new Error(msg || 'Failed to authenticate with the server.');
       }
 
       const data = await response.json();
+      const token = data?.accessToken || data?.token;
+      if (!token) {
+        throw new Error('Authentication succeeded but no access token was returned.');
+      }
 
-      localStorage.setItem('token', data.token);
-
-      window.location.href = '/';
-
+      setAccessToken(token);
+      navigate('/');
     } catch (err) {
       setError(err.message || 'An error occurred during sign in.');
     } finally {
@@ -158,7 +164,3 @@ const Auth = () => {
 };
 
 export default Auth;
-
-/*
-
-*/
