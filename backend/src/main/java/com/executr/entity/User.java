@@ -48,6 +48,10 @@ public class User implements UserDetails {
 
     private String location;
 
+    private String firstName;
+
+    private String lastName;
+
     private String avatarUrl;
 
     @Column(nullable = false)
