@@ -4,8 +4,11 @@ import MDEditor from '@uiw/react-md-editor';
 import {
   Plus, AlertCircle, CheckCircle2, Loader2, Lock, Trash2, Info
 } from 'lucide-react';
+import { Fetch, getAccessToken } from '../api/httpClient';
+import { useNotification } from '../components/shared/NotificationProvider';
 
 const ProposeProblem = () => {
+  const { notify } = useNotification();
   const [formData, setFormData] = useState({
     title: '',
     difficulty: 'EASY',
@@ -32,7 +35,6 @@ const ProposeProblem = () => {
     return () => observer.disconnect();
   }, []);
 
-  const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
   const MAX_LIMIT = Number(import.meta.env.VITE_PROPOSAL_MAX_LIMIT_PER_DAY || 3);
 
   const [imageFilesMap, setImageFilesMap] = useState(new Map());
@@ -163,27 +165,33 @@ const ProposeProblem = () => {
         testCases: formattedTestCases
       };
 
-      const baseUrl = BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
-      const response = await fetch(`${baseUrl}api/problems/public/propose`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+      const response = await Fetch(
+        'api/problems/public/propose',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        },
+        { allowRefresh: Boolean(getAccessToken()) }
+      );
 
       if (response.status === 429) {
-        throw new Error(`Rate limit exceeded: You can only submit ${MAX_LIMIT} proposals per 24 hours.`);
+        const msg = `Rate limit exceeded: You can only submit ${MAX_LIMIT} proposals per 24 hours.`;
+        notify(msg, 'warning', 5500);
+        throw new Error(msg);
       }
 
       if (!response.ok) {
         const contentType = response.headers.get('content-type') || '';
         if (contentType.includes('application/json')) {
           const errJson = await response.json();
+          const msg = errJson.message || 'Solution validation failed before saving.';
           setErrorDetails({
-            message: errJson.message || 'Solution validation failed before saving.',
+            message: msg,
             failedCaseNumber: errJson.failedCaseNumber,
             actualOutput: errJson.actualOutput,
             expectedOutput: errJson.expectedOutput
           });
+          notify(msg, 'alert', 5500);
           return;
         }
         const errText = await response.text();
@@ -195,6 +203,7 @@ const ProposeProblem = () => {
       localStorage.setItem('proposal_count', String(nextCount));
       setSubmitCount(nextCount);
       setShowSuccessModal(true);
+      notify('Proposal validated and queued for admin review.', 'success', 4500);
 
       if (nextCount >= MAX_LIMIT) {
         setIsLocked(true);
@@ -202,6 +211,7 @@ const ProposeProblem = () => {
       }
     } catch (err) {
       setErrorDetails({ message: err.message });
+      notify(err.message || 'Failed to submit proposal.', 'alert', 5000);
     } finally {
       setIsSubmitting(false);
     }
