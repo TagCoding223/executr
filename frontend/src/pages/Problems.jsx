@@ -9,16 +9,14 @@ import {
   CheckCircle2,
   Loader2
 } from 'lucide-react';
+import { Fetch, getAccessToken } from '../api/httpClient';
+import { useNotification } from '../components/shared/NotificationProvider';
 
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
 const ITEMS_PER_PAGE = 10;
-
-const getBaseUrl = () =>
-  BACKEND_BASE_URL?.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL || 'http://localhost:8080'}/`;
 
 const Problems = () => {
   const navigate = useNavigate();
-
+  const {notify} = useNotification();
   const [problems, setProblems] = useState([]);
   const [solvedIds, setSolvedIds] = useState(() => new Set());
   const [totalPages, setTotalPages] = useState(1);
@@ -42,16 +40,13 @@ const Problems = () => {
   // Fetch solved problem IDs once per mount/auth token into a Set for O(1) lookup
   useEffect(() => {
     const fetchSolvedIds = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) {
+      if (!getAccessToken()) {
         setSolvedIds(new Set());
         return;
       }
 
       try {
-        const res = await fetch(`${getBaseUrl()}api/problems/solved-ids`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const res = await Fetch('api/problems/solved-ids');
         if (res.ok) {
           const data = await res.json();
           const list = Array.isArray(data.solvedProblemIds) ? data.solvedProblemIds : [];
@@ -68,19 +63,16 @@ const Problems = () => {
   useEffect(() => {
     const fetchProblems = async () => {
       setIsLoading(true);
-      const token = localStorage.getItem('token');
       try {
-        let url = `${getBaseUrl()}api/problems?page=${currentPage}&size=${ITEMS_PER_PAGE}`;
+        let path = `api/problems?page=${currentPage}&size=${ITEMS_PER_PAGE}`;
         if (debouncedSearch.trim()) {
-          url += `&search=${encodeURIComponent(debouncedSearch.trim())}`;
+          path += `&search=${encodeURIComponent(debouncedSearch.trim())}`;
         }
         if (selectedDifficulty !== 'ALL') {
-          url += `&difficulty=${encodeURIComponent(selectedDifficulty)}`;
+          path += `&difficulty=${encodeURIComponent(selectedDifficulty)}`;
         }
 
-        const response = await fetch(url, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
+        const response = await Fetch(path, {}, { allowRefresh: Boolean(getAccessToken()) });
 
         if (response.ok) {
           const data = await response.json();
@@ -88,17 +80,18 @@ const Problems = () => {
           setTotalPages(data.totalPages || 1);
           setTotalElements(data.totalElements || 0);
         } else {
-          console.error('Failed to fetch problems');
+          notify('Failed to fetch problems.', 'alert', 5000);
         }
       } catch (error) {
         console.error('Error connecting to problems API', error);
+        notify('Network error while loading problems.', 'alert', 5000);
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchProblems();
-  }, [currentPage, debouncedSearch, selectedDifficulty]);
+  }, [currentPage, debouncedSearch, selectedDifficulty, notify]);
 
   const getDifficultyColor = (difficulty) => {
     const diff = difficulty?.toUpperCase();
