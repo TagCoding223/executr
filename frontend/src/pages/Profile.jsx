@@ -31,7 +31,7 @@ const Profile = () => {
     const [isAdmin, setIsAdmin] = useState(false);
     const { streak, active } = useStreak();
 
-    useEffect(() => {
+    useEffect(() => { // in deveploment useEffect runs twice for debuging
         const payload = getJwtPayload();
         if (payload) {
             setIsAdmin(payload.role === 'ADMIN');
@@ -50,11 +50,9 @@ const Profile = () => {
                     Fetch('api/user/last-solved')
                 ]);
 
-                console.log(profileRes)
                 if (profileRes.ok) {
                     const data = await profileRes.json();
                     setUserData(data);
-                    console.log(data)
                 } else {
                     notify('Failed to fetch user profile.', 'alert', 5000);
                 }
