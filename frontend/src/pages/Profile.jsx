@@ -12,22 +12,18 @@ import {
     Edit,
     LaptopMinimalCheck,
     Loader2,
-    ArrowUpRight
+    ArrowUpRight,
+    Flame
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getJwtPayload } from '../components/RouteGuards';
-import { Flame } from 'lucide-react';
 import { useStreak } from '../context/StreakContext';
-import { Fetch, getDeviceId, getAccessToken } from '../api/httpClient';
-import { useNavigate } from 'react-router-dom';
-
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
-
-const getBaseUrl = () =>
-    BACKEND_BASE_URL?.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL || 'http://localhost:8080'}/`;
+import { Fetch, getAccessToken } from '../api/httpClient';
+import { useNotification } from '../components/shared/NotificationProvider';
 
 const Profile = () => {
     const navigate = useNavigate();
+    const { notify } = useNotification();
     const [userData, setUserData] = useState(null);
     const [lastSolved, setLastSolved] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -42,13 +38,13 @@ const Profile = () => {
         }
 
         const fetchProfileAndLastSolved = async () => {
+            if (!Boolean(getAccessToken())) {
+                setIsLoading(false);
+                navigate('/auth');
+                return;
+            }
 
             try {
-
-                if(!getAccessToken()){
-                    navigate('/auth');
-                }
-
                 const [profileRes, lastSolvedRes] = await Promise.all([
                     Fetch('api/user/profile'),
                     Fetch('api/user/last-solved')
@@ -57,8 +53,9 @@ const Profile = () => {
                 if (profileRes.ok) {
                     const data = await profileRes.json();
                     setUserData(data);
+                    console.log(data)
                 } else {
-                    console.error('Failed to fetch user profile');
+                    notify('Failed to fetch user profile.', 'alert', 5000);
                 }
 
                 if (lastSolvedRes.status === 200) {
@@ -69,20 +66,23 @@ const Profile = () => {
                 }
             } catch (error) {
                 console.error('Error connecting to profile API', error);
+                notify('Network error while loading profile.', 'alert', 5000);
             } finally {
                 setIsLoading(false);
             }
         };
 
         fetchProfileAndLastSolved();
-    }, []);
+    }, [navigate, notify]);
 
     const handleProfileUpdate = async (updatedData) => {
-        try {
+        if (!Boolean(getAccessToken())) {
+            notify('Please sign in to update your profile.', 'warning', 4000);
+            navigate('/auth');
+            return;
+        }
 
-            if(!getAccessToken()){
-                navigate('/auth');
-            }
+        try {
             const response = await Fetch('api/user/profile', {
                 method: 'PUT',
                 body: JSON.stringify({
@@ -93,12 +93,15 @@ const Profile = () => {
 
             if (!response.ok) {
                 const errorMessage = await response.text();
-                throw new Error(errorMessage || 'Failed to update profile.');
+                const msg = errorMessage || 'Failed to update profile.';
+                notify(msg, 'alert', 5000);
+                throw new Error(msg);
             }
 
             const updatedProfile = await response.json();
             setUserData(updatedProfile);
             setIsModalOpen(false);
+            notify('Profile updated successfully.', 'success', 3500);
         } catch (err) {
             throw new Error(err.message || 'An error occurred while updating profile.');
         }

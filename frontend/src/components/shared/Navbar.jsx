@@ -16,6 +16,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useStreak } from '../../context/StreakContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { useNotification } from '../shared/NotificationProvider';
+import { getAccessToken, logoutRequest } from '../../api/httpClient';
 
 const Navbar = () => {
     const isAuthenticated = Boolean(getAccessToken());
