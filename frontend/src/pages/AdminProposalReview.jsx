@@ -5,8 +5,7 @@ import Editor from '@monaco-editor/react';
 import TopLoadingBar from '../components/shared/TopLoadingBar';
 import { ArrowLeft, Save, CheckCircle2, XCircle, Plus, Trash2, Code2 } from 'lucide-react';
 import { useNotification } from '../components/shared/NotificationProvider';
-
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
+import { Fetch } from '../api/httpClient';
 
 const DEFAULT_TEMPLATES = {
   javaTemplate: `import java.util.*;\n\npublic class Solution {\n    // Write your solution method here\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Read input and call solution method\n    }\n}`,
@@ -44,9 +43,6 @@ const AdminProposalReview = () => {
     return () => observer.disconnect();
   }, []);
 
-  const getBaseUrl = () =>
-    BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
-
   const extractErrorMessage = async (response, fallback) => {
     try {
       const contentType = response.headers.get('content-type') || '';
@@ -63,11 +59,8 @@ const AdminProposalReview = () => {
 
   useEffect(() => {
     const fetchProposal = async () => {
-      const token = localStorage.getItem('token');
       try {
-        const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
+        const response = await Fetch(`api/admin/proposals/${id}`);
         if (response.ok) {
           const data = await response.json();
           const normalizedCases = (data.testCases || []).map(tc => ({
@@ -123,12 +116,8 @@ const AdminProposalReview = () => {
     setIsProcessing(true);
     const token = localStorage.getItem('token');
     try {
-      const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}`, {
+      const response = await Fetch(`api/admin/proposals/${id}`, {
         method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify(buildPayload())
       });
       if (response.ok) {
@@ -147,14 +136,9 @@ const AdminProposalReview = () => {
 
   const handleApproveProposal = async () => {
     setIsProcessing(true);
-    const token = localStorage.getItem('token');
     try {
-      const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}/approve`, {
+      const response = await Fetch(`api/admin/proposals/${id}/approve`, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify(buildPayload())
       });
       if (response.ok) {
@@ -174,14 +158,9 @@ const AdminProposalReview = () => {
 
   const handleRejectProposal = async () => {
     setIsProcessing(true);
-    const token = localStorage.getItem('token');
     try {
-      const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}/reject`, {
+      const response = await Fetch(`api/admin/proposals/${id}/reject`, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify({ feedback: 'Does not meet platform guidelines.' })
       });
       if (response.ok) {
@@ -204,13 +183,9 @@ const AdminProposalReview = () => {
     if (!confirmed) return;
 
     setIsProcessing(true);
-    const token = localStorage.getItem('token');
     try {
-      const response = await fetch(`${getBaseUrl()}api/admin/proposals/${id}`, {
+      const response = await Fetch(`api/admin/proposals/${id}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
       });
       if (response.ok) {
         notify('Proposal deleted successfully.', 'success', 4000);
