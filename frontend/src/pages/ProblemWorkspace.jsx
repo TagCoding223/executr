@@ -4,6 +4,8 @@ import Editor from '@monaco-editor/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { Fetch, getAccessToken } from '../api/httpClient';
+import { useNotification } from '../components/shared/NotificationProvider';
 import {
   Play,
   Send,
@@ -23,8 +25,6 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { useStreak } from '../context/StreakContext';
-
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
 
 const FALLBACK_TEMPLATES = {
   java: `import java.util.*;\n\npublic class Solution {\n    // Write your solution method here\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Read input and call solution method\n    }\n}`,
@@ -155,8 +155,9 @@ const stripMainBlock = (source, lang) => {
 
 const ProblemWorkspace = () => {
   const { id } = useParams();
-  const isAuthenticated = !!localStorage.getItem('token');
+  const isAuthenticated = Boolean(getAccessToken());
   const { refreshStreak } = useStreak();
+  const { notify } = useNotification();
 
   const [problem, setProblem] = useState(null);
   const [isLoadingProblem, setIsLoadingProblem] = useState(true);
@@ -218,13 +219,11 @@ const ProblemWorkspace = () => {
   }, []);
 
   const applyAcceptedCodeIfSolved = useCallback(async (problemId, lang, baseTemplates) => {
-    const token = localStorage.getItem('token');
-    if (!token || !problemId) return;
+    if (!getAccessToken() || !problemId) return;
 
     try {
-      const res = await fetch(
-        `${getBaseUrl()}api/problems/${problemId}/accepted-code?language=${encodeURIComponent(lang)}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+      const res = await Fetch(
+        `api/problems/${problemId}/accepted-code?language=${encodeURIComponent(lang)}`
       );
       if (res.ok) {
         const accepted = await res.json();
@@ -252,12 +251,12 @@ const ProblemWorkspace = () => {
       setSubmitResult(null);
       setSolvedLangs(new Set());
 
-      const token = localStorage.getItem('token');
-
       try {
-        const response = await fetch(`${getBaseUrl()}api/problems/${id}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
+        const response = await Fetch(
+          `api/problems/${id}`,
+          {},
+          { allowRefresh: Boolean(getAccessToken()) }
+        );
 
         if (!response.ok) {
           throw new Error('Could not load problem details from server.');
@@ -291,7 +290,9 @@ const ProblemWorkspace = () => {
 
         await applyAcceptedCodeIfSolved(id, language, nextTemplates);
       } catch (err) {
-        setProblemError(err.message || 'Failed to fetch problem.');
+        const msg = err.message || 'Failed to fetch problem.';
+        setProblemError(msg);
+        notify(msg, 'alert', 5000);
       } finally {
         setIsLoadingProblem(false);
       }
@@ -384,28 +385,35 @@ const ProblemWorkspace = () => {
         }))
       };
 
-      const response = await fetch(`${getBaseUrl()}api/execute`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload)
-      });
+      const response = await Fetch(
+        'api/execute',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        },
+        { allowRefresh: Boolean(getAccessToken()) }
+      );
 
       const data = await response.json();
       if (!response.ok) {
+        const msg = data.error || data.message || 'Execution request failed.';
         setRunResult({
           output: null,
-          error: data.error || data.message || 'Execution request failed.',
+          error: msg,
           caseResults: []
         });
+        notify(msg, 'alert', 4500);
       } else {
         setRunResult(data);
       }
     } catch (err) {
+      const msg = `Network error while running code: ${err.message}`;
       setRunResult({
         output: null,
-        error: `Network error while running code: ${err.message}`,
+        error: msg,
         caseResults: []
       });
+      notify(msg, 'alert', 5000);
     } finally {
       setIsRunning(false);
     }
@@ -425,34 +433,40 @@ const ProblemWorkspace = () => {
         code: currentFullCode
       };
 
-      const response = await fetch(`${getBaseUrl()}api/submit`, {
+      const response = await Fetch('api/submit', {
         method: 'POST',
-        headers: getAuthHeaders(),
         body: JSON.stringify(payload)
       });
 
       const data = await response.json();
       if (!response.ok && !data.errorMessage) {
+        const msg = data.message || 'Submission request failed.';
         setSubmitResult({
           allPassed: false,
-          errorMessage: data.message || 'Submission request failed.',
+          errorMessage: msg,
           actualOutput: '',
           expectedOutput: ''
         });
+        notify(msg, 'alert', 5000);
       } else {
         setSubmitResult(data);
         if (data.allPassed) {
           setSolvedLangs(prev => new Set(prev).add(language.toLowerCase()));
+          notify('Accepted! All test cases passed.', 'success', 4000);
+        } else {
+          notify(data.errorMessage || 'Submission did not pass all test cases.', 'warning', 4500);
         }
         await refreshStreak();
       }
     } catch (err) {
+      const msg = `Network error while submitting code: ${err.message}`;
       setSubmitResult({
         allPassed: false,
-        errorMessage: `Network error while submitting code: ${err.message}`,
+        errorMessage: msg,
         actualOutput: '',
         expectedOutput: ''
       });
+      notify(msg, 'alert', 5000);
     } finally {
       setIsSubmitting(false);
     }
