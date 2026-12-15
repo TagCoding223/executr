@@ -53,6 +53,8 @@ public class AuthService {
             newUser.setProfileUsername(email.split("@")[0]);
             newUser.setAvatarUrl((String) payload.get("picture"));
             newUser.setActive(true);
+            newUser.setFirstName((String)payload.get("given_name"));
+            newUser.setLastName((String)payload.get("family_name"));
 
             if (email.equalsIgnoreCase(adminEmail)) {
                 newUser.setRole(User.Role.ADMIN);
