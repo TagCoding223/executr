@@ -13,6 +13,8 @@ public class UserProfileResponse {
     private String avatar;
     private StatsDto stats;
     private List<SubmissionDto> recentSubmissions;
+    private String firstName;
+    private String lastName;
 
     @Data
     public static class StatsDto {
