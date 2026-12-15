@@ -14,8 +14,8 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { useNotification } from '../components/shared/NotificationProvider';
+import { Fetch } from '../api/httpClient';
 
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080/';
 const PAGE_SIZE = 10;
 
 const TABS = [
@@ -43,14 +43,6 @@ const AdminDashboard = () => {
   const [isTableLoading, setIsTableLoading] = useState(false);
   const [busyId, setBusyId] = useState(null);
 
-  const getBaseUrl = () =>
-    BACKEND_BASE_URL.endsWith('/') ? BACKEND_BASE_URL : `${BACKEND_BASE_URL}/`;
-
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  };
-
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchTerm.trim());
@@ -61,16 +53,17 @@ const AdminDashboard = () => {
 
   const fetchStats = useCallback(async () => {
     try {
-      const res = await fetch(`${getBaseUrl()}api/admin/stats`, {
-        headers: getAuthHeaders()
-      });
+      const res = await Fetch('api/admin/stats');
       if (res.ok) {
         setStats(await res.json());
+      } else {
+        notify('Failed to load admin statistics.', 'warning', 4000);
       }
     } catch (error) {
       console.error('Failed to fetch stats:', error);
+      notify('Network error while loading admin statistics.', 'alert', 5000);
     }
-  }, []);
+  }, [notify]);
 
   const fetchTabProposals = useCallback(async (tabKey, pageIndex, searchValue, initial = false) => {
     if (initial) {
@@ -89,9 +82,7 @@ const AdminDashboard = () => {
         params.set('search', searchValue);
       }
 
-      const res = await fetch(`${getBaseUrl()}api/admin/proposals?${params.toString()}`, {
-        headers: getAuthHeaders()
-      });
+      const res = await Fetch(`api/admin/proposals?${params.toString()}`);
 
       if (res.ok) {
         const data = await res.json();
@@ -145,9 +136,8 @@ const AdminDashboard = () => {
 
     setBusyId(proposal.id);
     try {
-      const res = await fetch(`${getBaseUrl()}api/admin/proposals/${proposal.id}/move-to-pending`, {
-        method: 'POST',
-        headers: getAuthHeaders()
+      const res = await Fetch(`api/admin/proposals/${proposal.id}/move-to-pending`, {
+        method: 'POST'
       });
 
       if (res.ok) {
@@ -176,9 +166,8 @@ const AdminDashboard = () => {
 
     setBusyId(proposal.id);
     try {
-      const res = await fetch(`${getBaseUrl()}api/admin/proposals/${proposal.id}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders()
+      const res = await Fetch(`api/admin/proposals/${proposal.id}`, {
+        method: 'DELETE'
       });
 
       if (res.ok) {
