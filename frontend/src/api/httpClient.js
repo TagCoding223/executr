@@ -151,9 +151,19 @@ export const logoutRequest = async () => {
                 'X-Device-Id': getDeviceId()
             }
         });
+
+         // Check if the backend responded with a 2xx success status
+        if (res.ok) {
+            return true; 
+        } else {
+            console.error(`Backend logout failed with status: ${res.status}`);
+            return false;
+        }
     } catch (error) {
         console.error(`Network error:`, error);
-    }finally{
+        return false; // Return false if the network request itself failed
+    } finally {
+        // This will still run before the function completely exits
         clearAuthSession();
     }
 };

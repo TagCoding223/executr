@@ -15,16 +15,25 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { useStreak } from '../../context/StreakContext';
 import { Link, useNavigate } from 'react-router-dom';
+import { useNotification } from '../shared/NotificationProvider';
 
 const Navbar = () => {
-    const isAuthenticated = !!localStorage.getItem('token');
+    const isAuthenticated = Boolean(getAccessToken());
     const navigate = useNavigate();
     const { streak, active, resetStreak } = useStreak();
+    const { notify } = useNotification();
 
-    const handleLogout = () => {
-        localStorage.removeItem('token');
+    const handleLogout = async () => {
+        const isBackendLoggedOut = await logoutRequest();
         resetStreak();
+        notify('Signed out successfully.', 'info', 3000);
         navigate('/auth');
+        if (isBackendLoggedOut) {
+            // console.log("Logged out from both frontend and backend successfully!");
+        } else {
+            // console.log("Frontend cleared, but backend logout failed.");
+        }
+
     };
 
     const { isDark, toggleTheme } = useTheme();
@@ -42,11 +51,10 @@ const Navbar = () => {
         return (
             <div
                 title={active ? `Active streak: ${streak} day(s)` : `Streak: ${streak} day(s) (inactive)`}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-semibold transition-colors ${
-                    active && streak > 0
-                        ? 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800/60 text-orange-600 dark:text-orange-400'
-                        : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400'
-                }`}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-semibold transition-colors ${active && streak > 0
+                    ? 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800/60 text-orange-600 dark:text-orange-400'
+                    : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400'
+                    }`}
             >
                 <Flame
                     size={17}
