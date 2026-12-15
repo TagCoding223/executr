@@ -1,9 +1,10 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+import { clearAuthSession, getAccessToken } from '../api/httpClient';
 
 // Utility to decode JWT payload safely
 export const getJwtPayload = () => {
-  const token = localStorage.getItem('token');
+  const token = getAccessToken();
   if (!token) return null;
   try {
     const base64Url = token.split('.')[1];
@@ -21,7 +22,7 @@ export const isTokenValid = () => {
 
   // 'exp' is in seconds, Date.now() is in milliseconds
   if (payload.exp && (payload.exp * 1000 < Date.now())) {
-    localStorage.removeItem('token'); // Purge expired token
+    clearAuthSession(); // Purge expired token
     return false;
   }
   
