@@ -50,6 +50,7 @@ const Profile = () => {
                     Fetch('api/user/last-solved')
                 ]);
 
+                console.log(profileRes)
                 if (profileRes.ok) {
                     const data = await profileRes.json();
                     setUserData(data);
@@ -187,13 +188,13 @@ const Profile = () => {
                                 <img
                                     className="h-32 w-32 rounded-full border-4 border-white dark:border-[#12141C] bg-white dark:bg-gray-800 object-cover shadow-md"
                                     src={userData.avatar}
-                                    alt={userData.name}
+                                    alt={userData.firstName+" "+userData.lastName}
                                 />
                             </div>
 
                             <div className="pb-2">
                                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white truncate">
-                                    {userData.name}
+                                    {userData.firstName+" "+userData.lastName}
                                 </h1>
                                 <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">
                                     {userData.username}

@@ -5,7 +5,6 @@ import java.util.List;
 
 @Data
 public class UserProfileResponse {
-    private String name;
     private String username;
     private String email;
     private String joinDate;

@@ -9,11 +9,9 @@ import com.executr.repository.ProblemRepository;
 import com.executr.repository.SubmissionRepository;
 import com.executr.repository.UserRepository;
 import com.executr.repository.UserStatsRepository;
-
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
@@ -64,7 +62,8 @@ public class UserService {
         long totalHard = problemRepository.countByDifficulty(Problem.Difficulty.HARD);
 
         UserProfileResponse response = new UserProfileResponse();
-        response.setName(user.getUsername());
+        response.setFirstName(user.getFirstName());
+        response.setLastName(user.getLastName());
         response.setUsername("@" + user.getProfileUsername());
         response.setEmail(user.getEmail());
         response.setJoinDate(user.getCreatedAt() != null
@@ -107,7 +106,7 @@ public class UserService {
             dto.setTime(sub.getSubmittedAt() != null ? sub.getSubmittedAt().toString() : "Recently");
             return dto;
         }).collect(Collectors.toList());
-
+        
         response.setRecentSubmissions(subDtos);
         return response;
     }
@@ -120,7 +119,7 @@ public class UserService {
         // Check if username is changing and if it is already taken by another user
         if (updateDto.getUsername() != null && !updateDto.getUsername().trim().isEmpty()) {
             String newUsername = updateDto.getUsername().trim();
-            if (!newUsername.equalsIgnoreCase(user.getUsername())) {
+            if (!newUsername.equalsIgnoreCase(user.getProfileUsername())) {
                 if (userRepository.existsByProfileUsername(newUsername)) {
                     throw new RuntimeException("This username is already taken. Please choose another.");
                 }
